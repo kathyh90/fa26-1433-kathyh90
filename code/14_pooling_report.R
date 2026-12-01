@@ -2,6 +2,8 @@
 #
 # Inputs:  output/tables/pooling_hyper.csv, pooling_states.csv, pooling_loo.csv (12_aggregation.R),
 #          output/tables/pooling_baggr_check.csv (13_baggr_check.R; optional)
+#          output/tables/pooling_heterogeneity.csv (16_pool_heterogeneity.R; optional)
+#          output/tables/pooling_graduation_*.csv (18_pool_graduation.R; optional)
 # Output:  output/pooling_summary.md     (Markdown)
 #          output/pooling_summary.html   (same content; forest plot embedded; math rendered by KaTeX)
 #
@@ -18,7 +20,9 @@ hyper  <- read.csv(file.path(TABLES, "pooling_hyper.csv"))
 states <- read.csv(file.path(TABLES, "pooling_states.csv"))
 loo    <- read.csv(file.path(TABLES, "pooling_loo.csv"))
 check_path <- file.path(TABLES, "pooling_baggr_check.csv")
-OUTCOMES <- c(fafsa_completion = "FAFSA completion", college_enrollment = "College enrollment")
+het_path <- file.path(TABLES, "pooling_heterogeneity.csv")
+grad_path <- function(x) file.path(TABLES, sprintf("pooling_graduation_%s.csv", x))
+OUTCOMES <- c(fafsa_completion = "FAFSA completion", college_enrollment = "College-going")
 
 # ---- Helpers -------------------------------------------------------------------------------
 f3 <- function(x) formatC(x, format = "f", digits = 3)
@@ -127,6 +131,84 @@ window_sensitivity_table <- function() {
   md_table(out)
 }
 
+HET_DIMS <- c(poverty = "Free/reduced-price lunch share", nbhd_poverty = "Neighborhood poverty (EDGE)",
+              hispanic = "Hispanic share", el_share = "English-learner share", size = "Enrollment",
+              rural = "Rural (vs. not)", charter = "Charter (vs. not)", counselors = "Counselors per 100 students",
+              dist_2yr = "Distance to 2-year college", dist_4yr = "Distance to 4-year college")
+ALT_APP_DIMS <- c("hispanic", "el_share")   # likely-undocumented proxies: the alternative-application split
+
+het_table <- function(o) {
+  # Pooled theta by dimension for one outcome (main priors): mu above/below median and per SD,
+  # P(mu > 0), and delta for no-diploma states and (proxies only) alternative-application states.
+  h <- read.csv(het_path)
+  cell <- function(d, v, m, p, col = NULL) {
+    r <- h[h$outcome == o & h$dimension == d & h$version == v & h$model == m & h$parameter == p, ]
+    if (!nrow(r)) return("-")
+    if (!is.null(col)) return(formatC(r[[col]], format = "f", digits = 2))
+    ci(r)
+  }
+  dims <- intersect(names(HET_DIMS), h$dimension[h$outcome == o])
+  out <- data.frame(
+    Trait = HET_DIMS[dims],
+    States = sapply(dims, function(d) h$n_states[h$outcome == o & h$dimension == d][1]),
+    med = sapply(dims, cell, "median", "no_covariate", "mu"),
+    pgt = sapply(dims, cell, "median", "no_covariate", "mu", "p_gt0"),
+    sd = sapply(dims, cell, "zscore", "no_covariate", "mu"),
+    dnd = sapply(dims, cell, "median", "covariate", "delta"),
+    dalt = sapply(dims, function(d) if (d %in% ALT_APP_DIMS) cell(d, "median", "alt_app", "delta") else "-"),
+    row.names = NULL)
+  names(out)[3:7] <- c(r"---($\mu_\theta$: high vs. low)---", r"---($P(\mu_\theta > 0)$)---", r"---($\mu_\theta$: per SD)---",
+                       r"---($\delta$: no diploma)---", r"---($\delta$: alternative application)---")
+  md_table(out)
+}
+
+het_lines <- function() {
+  if (!file.exists(het_path)) return("Not run. See `code/15_heterogeneity.py` and `code/16_pool_heterogeneity.R`.")
+  c(r"---(Within each state, a triple difference adds dose $\times$ post $\times$ $Z_i$ (and class $\times$ $Z_i$) to the common-window specification, where $Z_i$ is a school trait measured in the pre-mandate classes. Its coefficient $\hat\theta_k$ is how much larger the dose effect is in schools above the state's median of the trait (rural, charter: the indicator) than below it, or per within-state SD of the trait. The $\hat\theta_k$ are pooled with the same model and main priors as above, $\hat\theta_k \sim N(\theta_k, \hat s_k^2)$, $\theta_k \sim N(\mu_\theta + \delta x_k, \sigma_\theta^2)$, with $x_k$ = `no_diploma` (covariate model) or $x_k$ = 1 for states with their own aid application for students who cannot file a FAFSA (IL, TX, CA, NY, NJ; shown for the Hispanic and English-learner shares only). Per-state $\hat\theta_k$ are in `output/tables/results_tables.html`, Tables 7A and 7B.)---",
+    "", "Posterior mean [95% interval], main priors:", "",
+    "### FAFSA completion", "", het_table("fcr"), "",
+    "### College-going", "", het_table("enroll"), "",
+    r"---(Read the FAFSA-completion gradients by size and poverty with care: the dose is built from completion in two of the window's classes, so small schools, whose rates are noisy, have extreme doses that partly revert (mean reversion), and smaller schools tend to be poorer. Neighborhood poverty, which is measured outside the school's own data, shows little gradient. For enrollment, $\delta$ for no-diploma states rests on California alone. With 10 traits $\times$ 2 versions $\times$ 2 outcomes, a few intervals excluding 0 are expected by chance.)---")
+}
+
+grad_lines <- function() {
+  # Pooled graduation outcome: hyperparameters by model and window, state pooled effects, leave-one-out.
+  if (!file.exists(grad_path("hyper"))) return("Not run. See `code/17_graduation.py` and `code/18_pool_graduation.R`.")
+  h <- read.csv(grad_path("hyper")); st <- read.csv(grad_path("states")); lo <- read.csv(grad_path("loo"))
+  pre <- read.csv(file.path(TABLES, "graduation_pretrends.csv"))
+  pre <- setNames(pre$p[pre$test == "pre_all"], pre$state[pre$test == "pre_all"])
+  g <- function(m, p, input = MAIN_INPUT) {
+    r <- h[h$input_spec == input & h$model == m & h$prior == "main" & h$parameter == p, ]
+    if (nrow(r)) ci(r) else "-"
+  }
+  rows <- expand.grid(m = c("no_covariate", "covariate"), input = c(MAIN_INPUT, "main"), stringsAsFactors = FALSE)
+  hyp <- data.frame(Window = ifelse(rows$input == MAIN_INPUT, "Common (main)", "Deneault"), Model = sub("_", " ", rows$m),
+                    mu = mapply(g, rows$m, "mu", rows$input), sigma = mapply(g, rows$m, "sigma_beta", rows$input),
+                    delta = mapply(g, rows$m, "delta", rows$input), new = mapply(g, rows$m, "new_state", rows$input),
+                    row.names = NULL)
+  names(hyp)[3:6] <- c(r"---($\mu$)---", r"---($\sigma_\beta$)---", r"---($\delta$ (no diploma))---", "New state")
+  d <- st[st$model == "no_covariate", ]; d <- d[order(-d$beta), ]
+  sts <- data.frame(State = d$state, est = sprintf("%s (%s)", f3(d$beta), f3(d$se)),
+                    pooled = sprintf("%s [%s, %s]", f3(d$beta_k_mean), f3(d$beta_k_q025), f3(d$beta_k_q975)),
+                    omega = formatC(d$omega_k, format = "f", digits = 2),
+                    pre = formatC(pre[d$state], format = "f", digits = 3))
+  names(sts) <- c("State", r"---(Own estimate $\hat\beta_k$ (SE))---", r"---(Pooled effect $\beta_k$ [95%])---",
+                  r"---($\omega_k$)---", "Pre-trend p (all pre)")
+  out <- lo[!lo$inside_95, ]
+  m <- unique(st[st$model == "no_covariate", c("omega_bar", "lambda_gp")])
+  mu <- h[h$input_spec == MAIN_INPUT & h$model == "no_covariate" & h$prior == "main" & h$parameter == "mu", ]
+  c(r"---(Does the mandate change on-time graduation? Each state's $\hat\beta_k$ is the dose $\times$ post coefficient on the school's federal 4-year adjusted cohort graduation rate (0-1; `code/17_graduation.py`, `output/tables/results_tables.html` Table 6), pooled with the same model by `code/18_pool_graduation.R`. Priors use the enrollment scale ($\mu \sim N(0, 0.5^2)$, $\delta \sim N(0, 0.25^2)$, $\sigma_\beta \sim \text{Half-Normal}(0, 0.25)$). Oklahoma publishes no school graduation rate for its window. The graduate counts used as the enrollment denominator are not changed.)---",
+    "", "Posterior mean [95% interval], main priors:", "", md_table(hyp), "",
+    "State-level pooled effects (common window, no covariate):", "", md_table(sts), "",
+    sprintf(r"---(The average effect is small and its interval includes 0 (P($\mu$ > 0) = %s): across states there is no sign that the mandate lowers on-time graduation. The states differ more than their SEs explain ($\bar\omega$ = %s, $\lambda_\beta$ = %s: %s). %s)---",
+            formatC(mu$p_gt0, format = "f", digits = 2), f3(m$omega_bar), f3(m$lambda_gp), reading((m$omega_bar + m$lambda_gp) / 2),
+            if (nrow(out)) sprintf("Leave-one-out: %s fall outside the 95%% predictive interval from the other states.",
+                                   paste(out$dropped, collapse = " and ")) else "Every state lies inside its leave-one-out predictive interval."),
+    "",
+    sprintf("%d of %d states fail the graduation pre-trend test (p < 0.05: %s), so part of the spread across states likely reflects pre-existing trends, not real differences in the mandate's effect.",
+            sum(pre[d$state] < 0.05), nrow(d), paste(d$state[pre[d$state] < 0.05], collapse = ", ")))
+}
+
 loo_lines <- function() {
   out <- loo[!loo$inside_95, ]
   if (!nrow(out)) return("Every state's estimate lies inside the 95% predictive interval from the other states.")
@@ -166,7 +248,7 @@ report <- c(
 "",
 "## 1. What the pooling does",
 "",
-r"---(Each state has its own estimate of the mandate's effect, $\hat\beta_k$: the dose $\times$ post coefficient from Deneault's specification, with a school-clustered SE $\hat s_k$. There is one for the first stage (FAFSA completion) and one for the reduced form (college enrollment). A Bayesian hierarchical model (Rubin 1981; Gelman et al. 2013, ch. 5; Meager 2019) combines them. It asks two questions: what is the average effect across states, and how much do the true effects differ once sampling noise is removed? It is baggr's "Rubin" summary-data model with partial pooling.)---",
+r"---(Each state has its own estimate of the mandate's effect, $\hat\beta_k$: the dose $\times$ post coefficient from Deneault's specification, with a school-clustered SE $\hat s_k$. There is one for the first stage (FAFSA completion) and one for the reduced form (college-going). A Bayesian hierarchical model (Rubin 1981; Gelman et al. 2013, ch. 5; Meager 2019) combines them. It asks two questions: what is the average effect across states, and how much do the true effects differ once sampling noise is removed? It is baggr's "Rubin" summary-data model with partial pooling.)---",
 "",
 "## 2. Model and notation",
 "",
@@ -216,7 +298,7 @@ md_table(data.frame(
   Parameter = c(r"---($\mu$)---", r"---($\delta$)---", r"---($\sigma_\beta$)---"),
   `FAFSA completion` = c(r"---($N(0, 1)$)---", r"---($N(0, 0.5^2)$)---", r"---($\text{Half-Normal}(0, 0.5)$)---"),
   `95% of prior mass` = c("[-1.96, 1.96]", "[-0.98, 0.98]", "below 0.98 (median 0.34)"),
-  `College enrollment` = c(r"---($N(0, 0.5^2)$)---", r"---($N(0, 0.25^2)$)---", r"---($\text{Half-Normal}(0, 0.25)$)---"),
+  `College-going` = c(r"---($N(0, 0.5^2)$)---", r"---($N(0, 0.25^2)$)---", r"---($\text{Half-Normal}(0, 0.25)$)---"),
   `95% of prior mass ` = c("[-0.98, 0.98]", "[-0.49, 0.49]", "below 0.49 (median 0.17)"),
   check.names = FALSE)),
 "",
@@ -234,7 +316,7 @@ results_table(),
 "",
 sprintf(r"---(- **FAFSA completion:** across states, the mandate raises completion by $\mu$ = %s per unit of dose. True effects differ across states with $\sigma_\beta$ = %s, a large spread relative to the mean.)---",
         par_ci("fafsa_completion", "no_covariate", "main", "mu"), par_ci("fafsa_completion", "no_covariate", "main", "sigma_beta")),
-sprintf(r"---(- **College enrollment:** the average effect is $\mu$ = %s; the spread across states, $\sigma_\beta$ = %s, is poorly pinned down with %d states.)---",
+sprintf(r"---(- **College-going:** the average effect is $\mu$ = %s; the spread across states, $\sigma_\beta$ = %s, is poorly pinned down with %d states.)---",
         par_ci("college_enrollment", "no_covariate", "main", "mu"), par_ci("college_enrollment", "no_covariate", "main", "sigma_beta"),
         length(unique(states$state[states$outcome == "college_enrollment"]))),
 sprintf(r"---(- **Diploma consequence:** in no-diploma states the FAFSA effect differs by $\delta$ = %s; the interval includes 0. For enrollment, $\delta$ rests on California alone and is uninformative.)---",
@@ -249,7 +331,7 @@ r"---(Predictions are wide because they include the spread across states ($\sigm
 "## 7. State-level pooled effects (model without the covariate)",
 "",
 "### FAFSA completion", "", state_table("fafsa_completion"), "",
-"### College enrollment", "", state_table("college_enrollment"), "",
+"### College-going", "", state_table("college_enrollment"), "",
 r"---(The forest plot shows the **covariate model** (the paper's main pooling model): each state is pulled toward its own group's center, $\mu$ for diploma-withheld states (blue) and $\mu + \delta$ for no-diploma states (orange). The tables above are the model without the covariate.)---",
 "",
 "![Forest plot (covariate model)](figures/pooling_forest.png)",
@@ -268,7 +350,7 @@ r"---($$\lambda_\beta = 1 - \frac{\frac{1}{K-1} \sum_{k=1}^{K} \left(\mathbb{E}_
 "",
 metric_table(),
 "",
-sprintf(r"---(FAFSA completion: %s ($\bar\omega$ = %s, $\lambda_\beta$ = %s). College enrollment: the metrics disagree ($\bar\omega$ = %s, $\lambda_\beta$ = %s), because $\sigma_\beta$ is poorly pinned down with few states; their average, %s, points to %s.)---",
+sprintf(r"---(FAFSA completion: %s ($\bar\omega$ = %s, $\lambda_\beta$ = %s). College-going: the metrics disagree ($\bar\omega$ = %s, $\lambda_\beta$ = %s), because $\sigma_\beta$ is poorly pinned down with few states; their average, %s, points to %s.)---",
         reading((fs_ob + fs_lg) / 2), f3(fs_ob), f3(fs_lg), f3(en_ob), f3(en_lg), f3((en_ob + en_lg) / 2), reading((en_ob + en_lg) / 2)),
 covariate_line(),
 "",
@@ -296,11 +378,19 @@ loo_lines(),
 "",
 baggr_lines(),
 "",
-"## 12. Computation",
+"## 12. Heterogeneity by school traits",
+"",
+het_lines(),
+"",
+"## 13. Graduation outcome",
+"",
+grad_lines(),
+"",
+"## 14. Computation",
 "",
 r"---(`code/12_aggregation.R` computes the posterior exactly in base R: $\sigma_\beta$ is drawn from its marginal posterior on a 5,000-point grid, then $\mu$, $\delta$ and $\beta_k$ from their normal conditionals (Gelman et al. 2013, ch. 5). This works because the model has a single variance parameter. A model with several (for example, pooling FAFSA completion and enrollment jointly) would need MCMC through baggr or Stan.)---",
 "",
-"## 13. Caveats",
+"## 15. Caveats",
 "",
 "- The state estimates inherit the open pre-trend problem in the event studies (DECISIONS 2026-11-11). The dose classes make up two-thirds of the common window's baseline, so the mechanical dip likely raises every state's estimate and the pooled mean; the common window makes this bias the same across states, not zero.",
 r"---(- The enrollment outcome is defined differently across states (timing window, in-state only, data source), so $\sigma_\beta$ for enrollment mixes real heterogeneity with definition differences.)---",
@@ -313,6 +403,10 @@ r"---(- The enrollment outcome is defined differently across states (timing wind
 "```bash",
 "Rscript code/12_aggregation.R    # exact pooling (base R)",
 "Rscript code/13_baggr_check.R    # optional cross-check (needs baggr 0.8.2; see README)",
+"uv run --locked python code/15_heterogeneity.py   # within-state heterogeneity",
+"Rscript code/16_pool_heterogeneity.R             # pooled heterogeneity (section 12)",
+"uv run --locked python code/17_graduation.py      # graduation outcome by state",
+"Rscript code/18_pool_graduation.R                # pooled graduation outcome (section 13)",
 "Rscript code/14_pooling_report.R # this summary",
 "```")
 

@@ -1170,7 +1170,7 @@ CATALOG = [
     ("NJ", "grad_rate; act_sat; college_enroll", "NJDOE School Performance Reports", "njdoe_spr",
      "2015-16 to 2024-25", "listed", "scripted", "no graduate counts here (cohort profile is %); counts are in njdoe_acgr"),
     ("NJ", "college_enroll", "NJDOE SPR Additional Data (postsecondary trends)", "njdoe_postsecondary",
-     "fall: classes 2019-2024; 16-month: 2018-2023", "page scrape", "scripted",
+     "fall: classes 2019-2025; 16-month: 2018-2024", "page scrape", "scripted",
      "rates only (NSC-matched share, published as a range); SPR database has none from 2023-24"),
     ("NJ", "graduates; grad_rate", "NJDOE SPR Additional Data (adjusted cohort graduation rates)", "njdoe_acgr",
      "cohorts 2020-2025", "page scrape", "scripted", "4-year cohort graduates (state calculation) and cohort counts by school; FAFSA graduate denominator"),

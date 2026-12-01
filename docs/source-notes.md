@@ -536,7 +536,8 @@ education.nh.gov and my.doe.nh.gov return HTTP 403 to scripted requests (2026-10
 - **Postsecondary enrollment:** the School Performance Report databases have postsecondary sheets through 2022-2023 only. The 2023-2024 sheets are empty (header row only) and 2024-2025 has none: per the 2023-2024 Reference Guide, NSC data "was not received ... in time", and NJDOE releases it separately on the SPR Additional Data page (below). The SPR databases are not used for the outcome.
 
 ### NJDOE postsecondary enrollment trends (`njdoe_postsecondary`) — the outcome
-- **URL:** https://www.nj.gov/education/spr/adddata (saved as `_landing_page.html`); files matching `Postsecondary*.xlsx`: `Postsecondary_Enrollment_Rate_Trends_Fall_16month_Rates.xlsx` (dated 6/19/24, the 2022-23 release) and `2023_24_Postsecondary_Enrollment_Rates.xlsx` (dated 11/10/25; also class 2024 fall and class 2023 16-month by student group). A plain request works.
+- **URL:** https://www.nj.gov/education/spr/adddata (saved as `_landing_page.html`); files matching `Postsecondary*.xlsx`: `Postsecondary_Enrollment_Rate_Trends_Fall_16month_Rates.xlsx` (dated 6/19/24, the 2022-23 release) `2023_24_Postsecondary_Enrollment_Rates.xlsx` (dated 11/10/25; also class 2024 fall and class 2023 16-month by student group), and `2024_25_Postsecondary_Enrollment_Rates.xlsx` (dated November 2026, downloaded 2026-11-28; trend sheet `2024-25 Postsecondary Trends`). A plain request works.
+- **2024-25 release layout:** the trend sheet adds a `Student Group` column (17 rows per school; the reader keeps 'All Students'), rates are written '47.0% - 48.4%' (lower bound still read), and the graduate source is relabeled 'NJSLEDS Student Management' (formerly NJ SMART SID Management).
 
 ### Content review (2026-11-01), college-going
 
@@ -550,11 +551,12 @@ education.nh.gov and my.doe.nh.gov return HTTP 403 to scripted requests (2026-10
 | Breakdowns          | 2-/4-year, public/private, in/out of state as shares of enrollees, by student group (latest class only, separate sheets; not read) |
 | Suppression         | '*' (fewer than 10 graduates), 'N' (no graduates)                                                         |
 | School ID           | CDS: county (2) + district (4) + school (3), 9 digits = CCD ST_SCHID's last two segments (`NJ-010110-010`) |
-| Classes             | Fall 2019-2024, 16-month 2018-2023 (five classes per file; each class from the newest file; overlapping classes are identical) |
+| Classes             | Fall 2019-2025, 16-month 2018-2024 (five classes per file; each class from the newest file) |
 
 - **Linked:** 100% of school rows (2,890); covered: 94.9-98.4% of panel schools with grade-12 enrollment.
 - **Statewide (state row, lower bound):** fall 72.8% (class 2019), 69.1, 69.1, 70.3, 69.8, 69.1% (2024); 16-month 78.3% (2018), 76.9, 74.3, 74.1, 75.1, 74.4% (2023).
-- **No post-period data yet:** New Jersey's first covered class is 2025 (dose classes 2022-2023, reference 2024). Its fall rate should be in the next trend file (2024-25 release); the 2023-24 file was posted November 10, 2025, so the next one may come out around November 2026. The download step picks it up by filename pattern.
+- **Post-period (2026-11-28):** New Jersey's first covered class is 2025 (dose classes 2022-2023, reference 2024). The 2024-25 release has its fall rate (434 schools; statewide 67.5%, from 69.1% for class 2024); the class-2025 16-month rate should come in the 2025-26 release (around November 2027).
+- **Revisions between releases:** overlapping classes were identical up to the 2023-24 file but not in the 2024-25 file. Schools with a changed lower bound (of ~410-427 in both): fall class 2021: 81, 2022: 166 (mean +0.34 pp, max 7.3 pp; statewide 70.3% to 70.6%), 2023: 12, 2024: 0; 16-month 2020: 133, 2021: 82, 2022: 14, 2023: 0. Class 2022 is a dose class, so New Jersey's dose and estimates shift slightly on rebuild.
 - **Limitations:** rates only (no graduate counts, so no weighting by graduates and no estimated counts); the 16-month rate lags the fall rate by a year.
 
 ## Connecticut (`CT`)
@@ -672,6 +674,8 @@ education.nh.gov and my.doe.nh.gov return HTTP 403 to scripted requests (2026-10
 Entered by hand; each row cites its source.
 
 - **EdTrust (2025), *A Scan of State Universal FAFSA Policies*** (Feb 2025): https://edtrust.org/wp-content/uploads/2025/02/Universal-FAFSA-Report-V4.pdf. Summary table (p. 9), opt-out wording (pp. 10–11), alternative applications (p. 13), state "Fast Facts" with each state's implementation class (pp. 15–38), statute citations (notes 20–37). Covers 14 states; not Pennsylvania. Its Colorado class of 2022 conflicts with CDHE (below).
+- **California Education Code § 51225.7** (FAFSA/CADAA confirmation; opt-out, LEA exemption (d), support (e), graduation (i)): https://codes.findlaw.com/ca/education-code/edc-sect-51225-7/ (read 2026-11-20, current as of 2026-01-01; leginfo.legislature.ca.gov returned 403).
+- **New Hampshire Laws of 2021, ch. 209 (SB 147, final version)**, Pt. I §1 (RSA 193:26-a, I-II), §3: https://gc.nh.gov/legislation/2021/SB0147.html (read 2026-11-20). The current RSA page (https://gc.nh.gov/rsa/html/XV/193/193-26-a.htm) shows the 2024 rewrite (2024, 59:1), not the requirement.
 - **User's state audit** (`docs/state_sources_audit.pdf`): EdTrust's summary table plus Pennsylvania, a timing table (first class, dose, reference, post), and state data sources.
 - **Louisiana repeal:** NCAN, https://ncan.org/Web/News/Louisiana_Board_Rescinds_States_Universal_FAFSA_Policy.aspx; Louisiana Illuminator, 2024-03-06. BESE voted in March 2024 to remove the requirement starting with the class of 2025. The Bulletin 741 section is still to be checked.
 - **Pennsylvania:** PDE, https://www.pa.gov/agencies/education/resources/student/empoweru/resources-for-institutions/campaigns/pa-fafsa-go/pa-fafsa-requirement (accessed 2026-10-27). Act 47 of 2025, 24 P.S. § 16-1617; classes of 2027 on; FAFSA or opt-out form required but graduation not affected; covers public, charter, cyber charter, CTC, and nonpublic schools.
@@ -695,3 +699,12 @@ These were found while surveying the other study states. They are not in `source
 | NE | NDE FAFSA Graduation Requirement Report (to the Legislature) | https://nebraskalegislature.gov/FloorDocs/109/PDF/Agencies/Education__Department_of/901_20251212-145201.pdf | Class of 2025 completed / opted out / not completed by school and district; small counts suppressed with `*`. |
 
 Sources that need a data request are listed in `data/raw/README.md`.
+
+### Federal 4-year graduation rates for the graduation outcome (step 17, added 2026-11-19)
+Each state's school ACGR file, federal version where two are published (readers `state_files.*_grad_federal`; details in DECISIONS 2026-11-19 and the codebook entry for `graduation_rates.parquet`). Checked against EDFacts for classes up to 2021 (`output/tables/graduation_edfacts_check.csv`). Notes found while reading:
+- **TX** (`tea_grad`): every campus appears twice, `CALC_FOR_STATE_ACCT` = No (federal accountability) and Yes (state statutory exclusions); masked cells are -1, -3 and '.'.
+- **IN**: files before class 2018 hold Indiana's own rate (with waiver graduates; separate "NonWaiver" sheets); the "Federal Graduation Rate" files start with class 2018. The 2023 file is in both `idoe_archive` and `idoe_data_center`.
+- **NJ**: `njdoe_acgr` files state "the state calculation of the graduation rate ... all students receiving a state-endorsed diploma"; the federal rate is in the SPR SchoolDetail sheet `FederalGraduationRates` (report years 2020-21 on; the 2024-25 layout differs).
+- **NY**: `YY-YY_gradrate` databases give June and August 4-year outcomes for the Total Cohort; EDFacts files the August outcome under the following school year. The 15-16 and 17-18 databases cannot be decoded by access_parser.
+- **NH**: the iPlatform cohort file has school names only; codes come from the completers files (unique names).
+- **OK**: no school-level ACGR found (OSDE); EDFacts files stop at class 2021.

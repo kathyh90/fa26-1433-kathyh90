@@ -4,7 +4,7 @@
 
 ## 1. What the pooling does
 
-Each state has its own estimate of the mandate's effect, $\hat\beta_k$: the dose $\times$ post coefficient from Deneault's specification, with a school-clustered SE $\hat s_k$. There is one for the first stage (FAFSA completion) and one for the reduced form (college enrollment). A Bayesian hierarchical model (Rubin 1981; Gelman et al. 2013, ch. 5; Meager 2019) combines them. It asks two questions: what is the average effect across states, and how much do the true effects differ once sampling noise is removed? It is baggr's "Rubin" summary-data model with partial pooling.
+Each state has its own estimate of the mandate's effect, $\hat\beta_k$: the dose $\times$ post coefficient from Deneault's specification, with a school-clustered SE $\hat s_k$. There is one for the first stage (FAFSA completion) and one for the reduced form (college-going). A Bayesian hierarchical model (Rubin 1981; Gelman et al. 2013, ch. 5; Meager 2019) combines them. It asks two questions: what is the average effect across states, and how much do the true effects differ once sampling noise is removed? It is baggr's "Rubin" summary-data model with partial pooling.
 
 ## 2. Model and notation
 
@@ -34,7 +34,7 @@ Each state's $\hat\beta_k$ compares its post-mandate class with the average of i
 |---|---|---|---|
 | FAFSA completion | AL | 2019-2022 (330 schools) | 2018-2023 (329 schools) |
 | FAFSA completion | CA | 2020-2023 (1337 schools) | 2019-2024 (1291 schools) |
-| FAFSA completion | IL | 2018-2021 (632 schools) | 2017-2022 (612 schools) |
+| FAFSA completion | IL | 2018-2021 (629 schools) | 2017-2022 (606 schools) |
 | FAFSA completion | IN | 2021-2024 (343 schools) | 2020-2025 (339 schools) |
 | FAFSA completion | LA | 2015-2018 (281 schools) | 2015-2019 (280 schools) |
 | FAFSA completion | NE | 2022-2025 (197 schools) | 2021-2025 (195 schools) |
@@ -43,14 +43,15 @@ Each state's $\hat\beta_k$ compares its post-mandate class with the average of i
 | FAFSA completion | NY | 2022-2025 (1115 schools) | 2021-2025 (1097 schools) |
 | FAFSA completion | OK | 2022-2025 (350 schools) | 2021-2025 (332 schools) |
 | FAFSA completion | TX | 2019-2022 (1396 schools) | 2018-2023 (1318 schools) |
-| College enrollment | AL | 2019-2022 (330 schools) | 2018-2023 (329 schools) |
-| College enrollment | CA | 2020-2023 (1318 schools) | 2019-2023 (1280 schools) |
-| College enrollment | IL | 2018-2021 (624 schools) | 2017-2022 (608 schools) |
-| College enrollment | IN | 2021-2024 (343 schools) | 2020-2024 (339 schools) |
-| College enrollment | LA | 2015-2018 (276 schools) | 2015-2019 (274 schools) |
-| College enrollment | NE | 2022-2025 (152 schools) | 2021-2025 (147 schools) |
-| College enrollment | NH | 2021-2024 (77 schools) | 2020-2024 (77 schools) |
-| College enrollment | TX | 2019-2022 (1216 schools) | 2019-2023 (1161 schools) |
+| College-going | AL | 2019-2022 (330 schools) | 2018-2023 (329 schools) |
+| College-going | CA | 2020-2023 (1318 schools) | 2019-2023 (1280 schools) |
+| College-going | IL | 2018-2021 (621 schools) | 2017-2022 (602 schools) |
+| College-going | IN | 2021-2024 (343 schools) | 2020-2024 (339 schools) |
+| College-going | LA | 2015-2018 (276 schools) | 2015-2019 (274 schools) |
+| College-going | NE | 2022-2025 (152 schools) | 2021-2025 (147 schools) |
+| College-going | NH | 2021-2024 (77 schools) | 2020-2024 (77 schools) |
+| College-going | NJ | 2022-2025 (387 schools) | 2021-2025 (378 schools) |
+| College-going | TX | 2019-2022 (1216 schools) | 2019-2023 (1161 schools) |
 
 Balance is required only over the window's classes, so the common window keeps slightly more schools.
 
@@ -70,7 +71,7 @@ $\mu$ is a precision-weighted average of the states with weights $1 / (\hat s_k^
 
 The priors are weakly informative and set on the 0-1 dose scale, with every scale halved for enrollment:
 
-| Parameter | FAFSA completion | 95% of prior mass | College enrollment | 95% of prior mass  |
+| Parameter | FAFSA completion | 95% of prior mass | College-going | 95% of prior mass  |
 |---|---|---|---|---|
 | $\mu$ | $N(0, 1)$ | [-1.96, 1.96] | $N(0, 0.5^2)$ | [-0.98, 0.98] |
 | $\delta$ | $N(0, 0.5^2)$ | [-0.98, 0.98] | $N(0, 0.25^2)$ | [-0.49, 0.49] |
@@ -90,11 +91,11 @@ Posterior mean [95% interval], main priors:
 |---|---|---|---|---|---|
 | FAFSA completion | no covariate | 11 | 0.197 [0.145, 0.252] | 0.074 [0.038, 0.134] | - |
 | FAFSA completion | covariate | 11 | 0.215 [0.159, 0.271] | 0.065 [0.025, 0.130] | -0.077 [-0.193, 0.042] |
-| College enrollment | no covariate | 8 | 0.062 [0.031, 0.092] | 0.027 [0.002, 0.070] | - |
-| College enrollment | covariate | 8 | 0.061 [0.022, 0.101] | 0.035 [0.005, 0.090] | 0.003 [-0.093, 0.097] |
+| College-going | no covariate | 9 | 0.053 [0.021, 0.086] | 0.036 [0.013, 0.076] | - |
+| College-going | covariate | 9 | 0.051 [0.014, 0.091] | 0.041 [0.014, 0.088] | 0.013 [-0.085, 0.110] |
 
 - **FAFSA completion:** across states, the mandate raises completion by $\mu$ = 0.197 [0.145, 0.252] per unit of dose. True effects differ across states with $\sigma_\beta$ = 0.074 [0.038, 0.134], a large spread relative to the mean.
-- **College enrollment:** the average effect is $\mu$ = 0.062 [0.031, 0.092]; the spread across states, $\sigma_\beta$ = 0.027 [0.002, 0.070], is poorly pinned down with 8 states.
+- **College-going:** the average effect is $\mu$ = 0.053 [0.021, 0.086]; the spread across states, $\sigma_\beta$ = 0.036 [0.013, 0.076], is poorly pinned down with 9 states.
 - **Diploma consequence:** in no-diploma states the FAFSA effect differs by $\delta$ = -0.077 [-0.193, 0.042]; the interval includes 0. For enrollment, $\delta$ rests on California alone and is uninformative.
 
 Predicted effects (posterior predictive: draw $\mu$, $\delta$ and $\sigma_\beta$, then a new state's effect from $N(\mu + \delta Z, \sigma_\beta^2)$) for a new state and for the states without post-mandate data yet:
@@ -103,8 +104,8 @@ Predicted effects (posterior predictive: draw $\mu$, $\delta$ and $\sigma_\beta$
 |---|---|---|---|---|
 | FAFSA completion | no covariate | 0.197 [0.032, 0.364] | 0.197 [0.032, 0.365] | 0.197 [0.032, 0.365] |
 | FAFSA completion | covariate | 0.216 [0.061, 0.370] | 0.215 [0.063, 0.365] | 0.139 [-0.035, 0.319] |
-| College enrollment | no covariate | 0.062 [-0.013, 0.135] | 0.062 [-0.012, 0.135] | 0.062 [-0.012, 0.134] |
-| College enrollment | covariate | 0.061 [-0.034, 0.157] | 0.062 [-0.034, 0.158] | 0.065 [-0.056, 0.187] |
+| College-going | no covariate | 0.053 [-0.033, 0.140] | 0.053 [-0.033, 0.139] | 0.053 [-0.031, 0.141] |
+| College-going | covariate | 0.051 [-0.047, 0.153] | 0.051 [-0.046, 0.151] | 0.065 [-0.065, 0.196] |
 
 Predictions are wide because they include the spread across states ($\sigma_\beta$), not only uncertainty about the average.
 
@@ -114,30 +115,31 @@ Predictions are wide because they include the spread across states ($\sigma_\bet
 
 | State | Own estimate $\hat\beta_k$ (SE) | Pooled effect $\beta_k$ [95%] | $\omega_k$ |
 |---|---|---|---|
-| LA | 0.356 (0.046) | 0.306 [0.222, 0.395] | 0.26 |
-| NH | 0.254 (0.078) | 0.223 [0.118, 0.335] | 0.51 |
+| LA | 0.356 (0.046) | 0.306 [0.224, 0.394] | 0.26 |
+| NH | 0.254 (0.078) | 0.222 [0.118, 0.335] | 0.51 |
 | OK | 0.246 (0.047) | 0.230 [0.153, 0.310] | 0.27 |
-| IL | 0.216 (0.044) | 0.210 [0.137, 0.284] | 0.24 |
-| IN | 0.215 (0.038) | 0.210 [0.145, 0.277] | 0.20 |
+| IL | 0.217 (0.044) | 0.211 [0.137, 0.286] | 0.24 |
+| IN | 0.215 (0.038) | 0.210 [0.144, 0.278] | 0.20 |
 | NJ | 0.204 (0.038) | 0.202 [0.136, 0.268] | 0.19 |
 | CA | 0.196 (0.027) | 0.196 [0.147, 0.246] | 0.11 |
 | TX | 0.191 (0.029) | 0.192 [0.140, 0.245] | 0.12 |
-| AL | 0.148 (0.059) | 0.169 [0.075, 0.256] | 0.37 |
-| NE | 0.111 (0.054) | 0.144 [0.054, 0.229] | 0.33 |
-| NY | 0.087 (0.016) | 0.093 [0.062, 0.124] | 0.04 |
+| AL | 0.148 (0.059) | 0.168 [0.076, 0.259] | 0.36 |
+| NE | 0.111 (0.054) | 0.144 [0.055, 0.228] | 0.33 |
+| NY | 0.087 (0.016) | 0.093 [0.062, 0.125] | 0.04 |
 
-### College enrollment
+### College-going
 
 | State | Own estimate $\hat\beta_k$ (SE) | Pooled effect $\beta_k$ [95%] | $\omega_k$ |
 |---|---|---|---|
-| NH | 0.112 (0.049) | 0.074 [0.026, 0.137] | 0.69 |
-| LA | 0.093 (0.042) | 0.070 [0.024, 0.126] | 0.63 |
-| TX | 0.092 (0.016) | 0.081 [0.054, 0.112] | 0.19 |
-| CA | 0.065 (0.011) | 0.064 [0.045, 0.084] | 0.10 |
-| IN | 0.045 (0.028) | 0.055 [0.013, 0.092] | 0.42 |
-| AL | 0.045 (0.038) | 0.057 [0.007, 0.102] | 0.58 |
-| NE | 0.040 (0.054) | 0.057 [-0.002, 0.109] | 0.73 |
-| IL | 0.016 (0.021) | 0.038 [-0.005, 0.073] | 0.29 |
+| NH | 0.112 (0.049) | 0.072 [0.016, 0.142] | 0.61 |
+| LA | 0.093 (0.042) | 0.068 [0.015, 0.129] | 0.54 |
+| TX | 0.092 (0.016) | 0.083 [0.053, 0.114] | 0.14 |
+| CA | 0.065 (0.011) | 0.063 [0.043, 0.083] | 0.07 |
+| IN | 0.045 (0.028) | 0.049 [0.005, 0.092] | 0.33 |
+| AL | 0.045 (0.038) | 0.050 [-0.003, 0.101] | 0.49 |
+| NE | 0.040 (0.054) | 0.049 [-0.014, 0.110] | 0.65 |
+| IL | 0.017 (0.021) | 0.028 [-0.010, 0.063] | 0.22 |
+| NJ | 0.005 (0.016) | 0.016 [-0.016, 0.047] | 0.14 |
 
 The forest plot shows the **covariate model** (the paper's main pooling model): each state is pulled toward its own group's center, $\mu$ for diploma-withheld states (blue) and $\mu + \delta$ for no-diploma states (orange). The tables above are the model without the covariate.
 
@@ -157,12 +159,12 @@ Values above 0.5 mean states look different mostly by chance; values near 0 mean
 
 | Outcome | Model | $\bar\omega$ | $\lambda_\beta$ | Average | Reading |
 |---|---|---|---|---|---|
-| FAFSA completion | no covariate | 0.240 | 0.332 | 0.286 | mostly real differences |
-| FAFSA completion | covariate | 0.274 | 0.501 | 0.388 | mostly real differences |
-| College enrollment | no covariate | 0.456 | 0.705 | 0.581 | mostly sampling noise |
-| College enrollment | covariate | 0.361 | 0.735 | 0.548 | mostly sampling noise |
+| FAFSA completion | no covariate | 0.239 | 0.331 | 0.285 | mostly real differences |
+| FAFSA completion | covariate | 0.276 | 0.502 | 0.389 | mostly real differences |
+| College-going | no covariate | 0.354 | 0.528 | 0.441 | mostly real differences |
+| College-going | covariate | 0.302 | 0.609 | 0.455 | mostly real differences |
 
-FAFSA completion: mostly real differences ($\bar\omega$ = 0.240, $\lambda_\beta$ = 0.332). College enrollment: the metrics disagree ($\bar\omega$ = 0.456, $\lambda_\beta$ = 0.705), because $\sigma_\beta$ is poorly pinned down with few states; their average, 0.581, points to mostly sampling noise.
+FAFSA completion: mostly real differences ($\bar\omega$ = 0.239, $\lambda_\beta$ = 0.331). College-going: the metrics disagree ($\bar\omega$ = 0.354, $\lambda_\beta$ = 0.528), because $\sigma_\beta$ is poorly pinned down with few states; their average, 0.441, points to mostly real differences.
 In the covariate model, the diploma indicator explains part of the cross-state spread, so the remaining differences look relatively more like noise ($\lambda_\beta$ rises for both outcomes).
 
 An earlier version reported a single ratio of averages, $\overline{\hat s^2} / (\overline{\hat s^2} + \mathbb{E}[\sigma_\beta^2])$ (baggr's overall pooling). Because the noisiest states dominate the average of squared SEs, that ratio is always at least $\bar\omega$; the difference is largest for enrollment, where SEs vary most.
@@ -174,9 +176,9 @@ An earlier version reported a single ratio of averages, $\overline{\hat s^2} / (
 | Outcome | Window | $\mu$ | $\sigma_\beta$ |
 |---|---|---|---|
 | FAFSA completion | Common, e = -3 to 0 (main) | 0.197 [0.145, 0.252] | 0.074 [0.038, 0.134] |
-| FAFSA completion | Deneault, e = -4 to +1 where available | 0.166 [0.105, 0.228] | 0.089 [0.047, 0.159] |
-| College enrollment | Common, e = -3 to 0 (main) | 0.062 [0.031, 0.092] | 0.027 [0.002, 0.070] |
-| College enrollment | Deneault, e = -4 to +1 where available | 0.044 [0.013, 0.076] | 0.029 [0.003, 0.073] |
+| FAFSA completion | Deneault, e = -4 to +1 where available | 0.166 [0.105, 0.228] | 0.088 [0.047, 0.157] |
+| College-going | Common, e = -3 to 0 (main) | 0.053 [0.021, 0.086] | 0.036 [0.013, 0.076] |
+| College-going | Deneault, e = -4 to +1 where available | 0.037 [0.008, 0.067] | 0.032 [0.008, 0.070] |
 
 With windows that differ across states, part of the spread between states comes from the windows themselves, so $\sigma_\beta$ is larger; the common window removes that. The common window's baseline consists mostly of the dose classes, whose mechanical dip raises every state's $\hat\beta_k$, so $\mu$ is higher. This dip is the open pre-trend problem: it now affects every state in the same way, but the level of $\mu$ should be read with that caveat.
 
@@ -186,19 +188,19 @@ With windows that differ across states, part of the spread between states comes 
 |---|---|---|---|---|
 | FAFSA completion | Main (weakly informative) | 0.197 [0.145, 0.252] | 0.074 [0.038, 0.134] | 0.197 [0.032, 0.364] |
 | FAFSA completion | Flat $\mu$, $\sigma_\beta \sim \mathrm{Uniform}(0, 1)$ | 0.198 [0.146, 0.253] | 0.074 [0.038, 0.134] | 0.198 [0.033, 0.366] |
-| FAFSA completion | $\sigma_\beta \sim \text{Half-Cauchy}(0, 0.05)$ | 0.197 [0.150, 0.246] | 0.065 [0.034, 0.113] | 0.197 [0.053, 0.346] |
-| College enrollment | Main (weakly informative) | 0.062 [0.031, 0.092] | 0.027 [0.002, 0.070] | 0.062 [-0.013, 0.135] |
-| College enrollment | Flat $\mu$, $\sigma_\beta \sim \mathrm{Uniform}(0, 1)$ | 0.062 [0.032, 0.092] | 0.027 [0.002, 0.070] | 0.062 [-0.013, 0.135] |
-| College enrollment | $\sigma_\beta \sim \text{Half-Cauchy}(0, 0.05)$ | 0.062 [0.034, 0.088] | 0.023 [0.002, 0.057] | 0.062 [-0.001, 0.125] |
+| FAFSA completion | $\sigma_\beta \sim \text{Half-Cauchy}(0, 0.05)$ | 0.197 [0.150, 0.246] | 0.065 [0.034, 0.114] | 0.197 [0.053, 0.346] |
+| College-going | Main (weakly informative) | 0.053 [0.021, 0.086] | 0.036 [0.013, 0.076] | 0.053 [-0.033, 0.140] |
+| College-going | Flat $\mu$, $\sigma_\beta \sim \mathrm{Uniform}(0, 1)$ | 0.053 [0.021, 0.086] | 0.036 [0.013, 0.076] | 0.054 [-0.032, 0.141] |
+| College-going | $\sigma_\beta \sim \text{Half-Cauchy}(0, 0.05)$ | 0.053 [0.024, 0.083] | 0.032 [0.011, 0.064] | 0.053 [-0.023, 0.130] |
 
 The average effect does not depend on the prior. Only the skeptical half-Cauchy prior, which favors similar states, moves $\sigma_\beta$ (down by about 10-15%) and narrows the predictions. Each posterior interval is a small fraction of its prior range: the data, not the priors, drive the results.
 
 ## 10. Leave-one-state-out
 
-2 of 19 state estimates fall outside the 95% predictive interval built from the other states:
+2 of 20 state estimates fall outside the 95% predictive interval built from the other states:
 
-- LA, FAFSA completion: $\hat\beta_k$ = 0.356; the other states predict 0.181 [0.052, 0.314].
-- NY, FAFSA completion: $\hat\beta_k$ = 0.087; the other states predict 0.212 [0.094, 0.331].
+- LA, FAFSA completion: $\hat\beta_k$ = 0.356; the other states predict 0.180 [0.054, 0.312].
+- NY, FAFSA completion: $\hat\beta_k$ = 0.087; the other states predict 0.212 [0.093, 0.331].
 
 These states are unusual relative to the rest, so check their designs and data before reading their shrunk effects.
 
@@ -206,11 +208,81 @@ These states are unusual relative to the rest, so check their designs and data b
 
 baggr 0.8.2 (Wiecek and Meager; Stan MCMC, 4 chains x 40,000 iterations) fits the same model with the same main priors. 22 of 22 parameters match (means within 0.1 and 95% bounds within 0.2 posterior SDs of the exact result); largest R-hat 1.000. baggr was archived on CRAN on 2026-11-01, so the main code does not depend on it.
 
-## 12. Computation
+## 12. Heterogeneity by school traits
+
+Within each state, a triple difference adds dose $\times$ post $\times$ $Z_i$ (and class $\times$ $Z_i$) to the common-window specification, where $Z_i$ is a school trait measured in the pre-mandate classes. Its coefficient $\hat\theta_k$ is how much larger the dose effect is in schools above the state's median of the trait (rural, charter: the indicator) than below it, or per within-state SD of the trait. The $\hat\theta_k$ are pooled with the same model and main priors as above, $\hat\theta_k \sim N(\theta_k, \hat s_k^2)$, $\theta_k \sim N(\mu_\theta + \delta x_k, \sigma_\theta^2)$, with $x_k$ = `no_diploma` (covariate model) or $x_k$ = 1 for states with their own aid application for students who cannot file a FAFSA (IL, TX, CA, NY, NJ; shown for the Hispanic and English-learner shares only). Per-state $\hat\theta_k$ are in `output/tables/results_tables.html`, Tables 7A and 7B.
+
+Posterior mean [95% interval], main priors:
+
+### FAFSA completion
+
+| Trait | States | $\mu_\theta$: high vs. low | $P(\mu_\theta > 0)$ | $\mu_\theta$: per SD | $\delta$: no diploma | $\delta$: alternative application |
+|---|---|---|---|---|---|---|
+| Free/reduced-price lunch share | 11 | 0.094 [0.016, 0.187] | 0.99 | 0.051 [0.016, 0.091] | -0.079 [-0.274, 0.118] | - |
+| Neighborhood poverty (EDGE) | 11 | 0.035 [-0.026, 0.098] | 0.89 | 0.015 [-0.010, 0.041] | -0.014 [-0.156, 0.139] | - |
+| Hispanic share | 11 | -0.014 [-0.080, 0.052] | 0.31 | 0.018 [-0.014, 0.048] | 0.000 [-0.156, 0.172] | -0.041 [-0.182, 0.101] |
+| English-learner share | 11 | -0.015 [-0.073, 0.051] | 0.30 | 0.018 [-0.011, 0.051] | -0.004 [-0.153, 0.143] | 0.010 [-0.120, 0.151] |
+| Enrollment | 11 | -0.158 [-0.288, -0.038] | 0.01 | -0.040 [-0.090, 0.008] | 0.143 [-0.136, 0.426] | - |
+| Rural (vs. not) | 11 | 0.009 [-0.085, 0.102] | 0.59 | - | 0.076 [-0.148, 0.286] | - |
+| Charter (vs. not) |  7 | 0.165 [-0.065, 0.390] | 0.94 | - | -0.130 [-0.549, 0.331] | - |
+| Counselors per 100 students | 11 | 0.044 [-0.043, 0.126] | 0.87 | 0.026 [-0.017, 0.068] | -0.025 [-0.233, 0.187] | - |
+| Distance to 2-year college | 11 | 0.010 [-0.065, 0.093] | 0.61 | 0.021 [-0.030, 0.073] | -0.029 [-0.239, 0.168] | - |
+| Distance to 4-year college | 11 | -0.008 [-0.076, 0.062] | 0.39 | 0.015 [-0.035, 0.067] | 0.032 [-0.138, 0.209] | - |
+
+### College-going
+
+| Trait | States | $\mu_\theta$: high vs. low | $P(\mu_\theta > 0)$ | $\mu_\theta$: per SD | $\delta$: no diploma | $\delta$: alternative application |
+|---|---|---|---|---|---|---|
+| Free/reduced-price lunch share | 9 | 0.012 [-0.054, 0.083] | 0.65 | 0.003 [-0.016, 0.024] | -0.012 [-0.204, 0.179] | - |
+| Neighborhood poverty (EDGE) | 9 | 0.027 [-0.021, 0.078] | 0.89 | 0.006 [-0.013, 0.025] | -0.001 [-0.144, 0.134] | - |
+| Hispanic share | 9 | -0.049 [-0.119, 0.016] | 0.06 | -0.019 [-0.048, 0.005] | 0.061 [-0.118, 0.229] | 0.006 [-0.134, 0.146] |
+| English-learner share | 9 | -0.041 [-0.108, 0.025] | 0.09 | -0.003 [-0.031, 0.026] | 0.017 [-0.167, 0.198] | -0.035 [-0.166, 0.104] |
+| Enrollment | 9 | -0.029 [-0.097, 0.022] | 0.13 | -0.005 [-0.039, 0.031] | 0.049 [-0.108, 0.211] | - |
+| Rural (vs. not) | 9 | 0.027 [-0.024, 0.081] | 0.87 | - | -0.005 [-0.147, 0.131] | - |
+| Charter (vs. not) | 6 | -0.017 [-0.096, 0.043] | 0.30 | - | 0.023 [-0.144, 0.200] | - |
+| Counselors per 100 students | 9 | 0.020 [-0.041, 0.092] | 0.72 | 0.012 [-0.010, 0.043] | -0.070 [-0.237, 0.097] | - |
+| Distance to 2-year college | 9 | 0.024 [-0.021, 0.078] | 0.87 | 0.019 [-0.006, 0.052] | -0.050 [-0.168, 0.070] | - |
+| Distance to 4-year college | 9 | 0.037 [-0.011, 0.078] | 0.95 | 0.014 [-0.013, 0.040] | 0.061 [-0.033, 0.149] | - |
+
+Read the FAFSA-completion gradients by size and poverty with care: the dose is built from completion in two of the window's classes, so small schools, whose rates are noisy, have extreme doses that partly revert (mean reversion), and smaller schools tend to be poorer. Neighborhood poverty, which is measured outside the school's own data, shows little gradient. For enrollment, $\delta$ for no-diploma states rests on California alone. With 10 traits $\times$ 2 versions $\times$ 2 outcomes, a few intervals excluding 0 are expected by chance.
+
+## 13. Graduation outcome
+
+Does the mandate change on-time graduation? Each state's $\hat\beta_k$ is the dose $\times$ post coefficient on the school's federal 4-year adjusted cohort graduation rate (0-1; `code/17_graduation.py`, `output/tables/results_tables.html` Table 6), pooled with the same model by `code/18_pool_graduation.R`. Priors use the enrollment scale ($\mu \sim N(0, 0.5^2)$, $\delta \sim N(0, 0.25^2)$, $\sigma_\beta \sim \text{Half-Normal}(0, 0.25)$). Oklahoma publishes no school graduation rate for its window. The graduate counts used as the enrollment denominator are not changed.
+
+Posterior mean [95% interval], main priors:
+
+| Window | Model | $\mu$ | $\sigma_\beta$ | $\delta$ (no diploma) | New state |
+|---|---|---|---|---|---|
+| Common (main) | no covariate | 0.029 [-0.029, 0.089] | 0.083 [0.043, 0.150] | - | 0.029 [-0.154, 0.212] |
+| Common (main) | covariate | 0.036 [-0.032, 0.105] | 0.089 [0.045, 0.164] | -0.030 [-0.170, 0.114] | 0.036 [-0.161, 0.237] |
+| Deneault | no covariate | 0.023 [-0.026, 0.074] | 0.070 [0.036, 0.129] | - | 0.023 [-0.135, 0.181] |
+| Deneault | covariate | 0.029 [-0.032, 0.089] | 0.076 [0.039, 0.143] | -0.023 [-0.149, 0.103] | 0.029 [-0.141, 0.198] |
+
+State-level pooled effects (common window, no covariate):
+
+| State | Own estimate $\hat\beta_k$ (SE) | Pooled effect $\beta_k$ [95%] | $\omega_k$ | Pre-trend p (all pre) |
+|---|---|---|---|---|
+| LA | 0.162 (0.027) | 0.146 [0.094, 0.199] | 0.09 | 0.921 |
+| IN | 0.108 (0.033) | 0.095 [0.034, 0.156] | 0.12 | 0.000 |
+| NH | 0.100 (0.039) | 0.084 [0.015, 0.154] | 0.17 | 0.139 |
+| NJ | 0.067 (0.043) | 0.058 [-0.017, 0.133] | 0.20 | 0.039 |
+| CA | 0.009 (0.010) | 0.010 [-0.009, 0.028] | 0.01 | 0.000 |
+| TX | 0.006 (0.008) | 0.006 [-0.009, 0.022] | 0.01 | 0.011 |
+| NY | -0.001 (0.011) | -0.000 [-0.021, 0.020] | 0.01 | 0.000 |
+| IL | -0.012 (0.025) | -0.008 [-0.055, 0.038] | 0.08 | 0.233 |
+| NE | -0.021 (0.031) | -0.013 [-0.070, 0.042] | 0.11 | 0.172 |
+| AL | -0.125 (0.045) | -0.085 [-0.170, -0.003] | 0.21 | 0.002 |
+
+The average effect is small and its interval includes 0 (P($\mu$ > 0) = 0.86): across states there is no sign that the mandate lowers on-time graduation. The states differ more than their SEs explain ($\bar\omega$ = 0.101, $\lambda_\beta$ = 0.151: mostly real differences). Leave-one-out: AL and LA fall outside the 95% predictive interval from the other states.
+
+6 of 10 states fail the graduation pre-trend test (p < 0.05: IN, NJ, CA, TX, NY, AL), so part of the spread across states likely reflects pre-existing trends, not real differences in the mandate's effect.
+
+## 14. Computation
 
 `code/12_aggregation.R` computes the posterior exactly in base R: $\sigma_\beta$ is drawn from its marginal posterior on a 5,000-point grid, then $\mu$, $\delta$ and $\beta_k$ from their normal conditionals (Gelman et al. 2013, ch. 5). This works because the model has a single variance parameter. A model with several (for example, pooling FAFSA completion and enrollment jointly) would need MCMC through baggr or Stan.
 
-## 13. Caveats
+## 15. Caveats
 
 - The state estimates inherit the open pre-trend problem in the event studies (DECISIONS 2026-11-11). The dose classes make up two-thirds of the common window's baseline, so the mechanical dip likely raises every state's estimate and the pooled mean; the common window makes this bias the same across states, not zero.
 - The enrollment outcome is defined differently across states (timing window, in-state only, data source), so $\sigma_\beta$ for enrollment mixes real heterogeneity with definition differences.
@@ -223,5 +295,9 @@ baggr 0.8.2 (Wiecek and Meager; Stan MCMC, 4 chains x 40,000 iterations) fits th
 ```bash
 Rscript code/12_aggregation.R    # exact pooling (base R)
 Rscript code/13_baggr_check.R    # optional cross-check (needs baggr 0.8.2; see README)
+uv run --locked python code/15_heterogeneity.py   # within-state heterogeneity
+Rscript code/16_pool_heterogeneity.R             # pooled heterogeneity (section 12)
+uv run --locked python code/17_graduation.py      # graduation outcome by state
+Rscript code/18_pool_graduation.R                # pooled graduation outcome (section 13)
 Rscript code/14_pooling_report.R # this summary
 ```

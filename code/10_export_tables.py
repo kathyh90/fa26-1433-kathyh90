@@ -6,6 +6,14 @@ Table 3: reduced form by state, with the first stage on the same sample (step 8)
 Table 4: graduate-denominator specification vs. the baseline, same schools (step 8).
 Table 5: dose moved off the COVID (2020, 2021) and 2024 classes vs. the baseline
          dose, with pre-trend tests (steps 6, 8, 11).
+Table 6: graduation outcome (federal 4-year ACGR) on dose x post, with pre-trend tests
+         and the EDFacts agreement check (step 17).
+Tables 7A, 7B: heterogeneity by school trait, by state: theta (high- minus low-trait
+         schools' dose x post effect) for FAFSA completion and college enrollment (step 15).
+Table 8: FAFSA completion in the first covered class (event-study e = 0, relative to
+         e = -1) next to the headline beta, each also scaled by the mean dose (steps 6, 11).
+Table 9: mandate design and waiver strictness by state (data/policy/state_mandates.csv),
+         with the headline beta and e = 0 coefficient.
 
 Coefficients show the standard error (clustered by school) below them in
 parentheses; * p<0.10, ** p<0.05, *** p<0.01. The HTML uploads to Google Drive
@@ -20,11 +28,20 @@ Usage (from the repository root):
 import html
 
 import pandas as pd
+from scipy import stats
 
-from config import OUTPUT, STUDY_STATES
+from config import OUTPUT, ROOT, STUDY_STATES
 
 TABLES = OUTPUT / "tables"
 OUT = TABLES / "results_tables.html"
+POLICY = ROOT / "data" / "policy" / "state_mandates.csv"
+# Table 9 waiver tiers, strictest first (assigned by waiver_tier from the `waiver_by` text).
+WAIVER_TIERS = ["Family or adult student only", "Superintendent (district or state)", "School or district staff",
+                "Set by the district", "No student requirement"]
+# Table 9 labels for state_mandates.csv `lea_support` (district duty to help students file).
+LEA_SUPPORT = {"assist": "Must assist students", "information": "Must provide information",
+               "forms_only": "Opt-out forms only", "grant_funded": "Grant-funded support (grantees)",
+               "not_stated": "None stated"}
 STATE_NAMES = {"LA": "Louisiana", "IL": "Illinois", "AL": "Alabama", "MD": "Maryland", "TX": "Texas",
                "CO": "Colorado", "CA": "California", "IN": "Indiana", "NH": "New Hampshire", "NE": "Nebraska",
                "OK": "Oklahoma", "NY": "New York", "NJ": "New Jersey", "CT": "Connecticut", "PA": "Pennsylvania"}
@@ -49,6 +66,13 @@ WINDOWS = {
     "in_year_after": "enrolled at any NSC college in the year after graduation",
     "nh_year_after": "enrolled at a 2- or 4-year college within the year after graduation",
     "ne_year_after": "on-time graduates enrolled at any NSC college June 1-May 31 after graduation",
+}
+# Heterogeneity dimensions (step 15 TRAITS and EXTERNAL): label of the high group in the median version.
+DIMENSIONS = {
+    "poverty": "Free/reduced-price lunch share", "nbhd_poverty": "Neighborhood poverty (EDGE)",
+    "hispanic": "Hispanic share", "el_share": "English-learner share", "size": "Enrollment",
+    "rural": "Rural (vs. not)", "charter": "Charter (vs. not)", "counselors": "Counselors per 100 students",
+    "dist_2yr": "Distance to nearest public 2-year college", "dist_4yr": "Distance to nearest public 4-year college",
 }
 STYLE = ("<style>body{font-family:Arial;font-size:10pt} table{border-collapse:collapse;font-size:8pt} "
          "td,th{border:1px solid #999;padding:2px 5px;text-align:center} td:first-child{text-align:left}"
@@ -100,20 +124,25 @@ def summary_table(file):
     return html_table([""] + states + ["All"], rows)
 
 
+def spec_cell(d, spec):
+    """Coefficient cell for one spec of a state's rows (indexed by spec), blank if the spec did not run."""
+    return coef(*d.loc[spec, ["beta", "se", "p"]]) if spec in d.index else ""
+
+
 def first_stage_table():
-    """Table 2: main and no-FRL first stage by state, with sample descriptors."""
+    """Table 2: main, no-FRL, and common-window (pooling input) first stage by state, with sample descriptors."""
     fs = pd.read_csv(TABLES / "first_stage_by_state.csv")
     rows = []
     for st in [s for s in STUDY_STATES if s in set(fs["state"])]:
         d = fs[fs["state"] == st].set_index("spec")
         m = d.loc["main"]
         rows.append([STATE_NAMES[st], coef(m.beta, m.se, m.p), coef(*d.loc["no_frl", ["beta", "se", "p"]]),
-                     num(m.mean_fcr_pre), num(m.mean_dose), count(m.n_schools), m.classes])
+                     spec_cell(d, "common_window"), num(m.mean_fcr_pre), num(m.mean_dose), count(m.n_schools), m.classes])
         if "deneault" in d.index:
             r = d.loc["deneault"]
-            rows.append([f"{STATE_NAMES[st]} (Deneault screens)", "", coef(r.beta, r.se, r.p),
+            rows.append([f"{STATE_NAMES[st]} (Deneault screens)", "", coef(r.beta, r.se, r.p), "",
                          num(r.mean_fcr_pre), num(r.mean_dose), count(r.n_schools), r.classes])
-    return html_table(["State", "Main", "No FRL", "Pre-mandate completion", "Mean dose", "Schools", "Classes"], rows)
+    return html_table(["State", "Main", "No FRL", "Common window (pooling input)", "Pre-mandate completion", "Mean dose", "Schools", "Classes"], rows)
 
 
 def reduced_form_table():
@@ -132,10 +161,12 @@ def reduced_form_table():
             # Deneault's spec has no FRL control, so it sits in the no-FRL column (as in Table 2)
             main_cell, no_frl = ((coef(r.beta, r.se, r.p), coef(*d.loc["no_frl", ["beta", "se", "p"]]))
                                  if spec == "main" else ("", coef(r.beta, r.se, r.p)))
-            rows.append([label, main_cell, no_frl,coef(r.fs_beta, r.fs_se, 1.0),  # no p in the CSV: no stars
+            rows.append([label, main_cell, no_frl, spec_cell(d, "common_window") if spec == "main" else "",
+                         coef(r.fs_beta, r.fs_se, 1.0),  # no p in the CSV: no stars
                          f"{r.rf_fs_ratio:.2f}", num(r.mean_y_pre),
                          f"{r.schools_first_stage_sample:,} → {r.n_schools:,}", r.classes])
-    table = html_table(["State", "Reduced form: main", "Reduced form: no FRL", "First stage, same sample",
+    table = html_table(["State", "Reduced form: main", "Reduced form: no FRL",
+                        "Reduced form: common window (pooling input)", "First stage, same sample",
                         "RF / FS", "Pre-mandate enrollment", "Schools (FS → RF)", "Classes"], rows)
     used = [w for w in WINDOWS if w in set(rf["window"])]
     by_state = {w: rf.loc[rf["window"] == w, "state"].iloc[0] for w in used}
@@ -184,12 +215,112 @@ def clean_dose_table():
                        "Pre-trend p: enrollment", "Schools (first stage)"], rows)
 
 
+def graduation_table():
+    """Table 6: dose x post on the federal 4-year ACGR (common window and Deneault's window),
+    the pre-trend p-values (main sample, step 11's tests), and the EDFacts agreement check."""
+    g = pd.read_csv(TABLES / "graduation_by_state.csv").set_index(["state", "spec"])
+    pt = pd.read_csv(TABLES / "graduation_pretrends.csv").set_index(["state", "test"])["p"]
+    ed = pd.read_csv(TABLES / "graduation_edfacts_check.csv").set_index("state")
+    p_cell = lambda st, t: f"{pt[(st, t)]:.3f}" if (st, t) in pt.index and pd.notna(pt[(st, t)]) else ""
+    rows = []
+    for st in [s for s in STUDY_STATES if (s, "common_window") in g.index]:
+        c, m = g.loc[(st, "common_window")], g.loc[(st, "main")] if (st, "main") in g.index else None
+        rows.append([STATE_NAMES[st], coef(c.beta, c.se, c.p), coef(m.beta, m.se, m.p) if m is not None else "",
+                     p_cell(st, "pre_all"), p_cell(st, "pre_no_dose"), num(c.mean_gradrate_pre), num(c.mean_dose),
+                     f"{ed.loc[st, 'share_inside_range']:.2f}" if st in ed.index else "", count(c.n_schools), c.classes])
+    return html_table(["State", "Common window", "Deneault window", "Pre-trend p: all pre", "Pre-trend p: no dose classes",
+                       "Pre-mandate graduation rate", "Mean dose", "Share inside EDFacts range", "Schools", "Classes"], rows)
+
+
+def heterogeneity_table(outcome, version="median"):
+    """Table 7A/7B: theta by dimension (rows) and state (columns) for one outcome."""
+    h = pd.read_csv(TABLES / "heterogeneity_by_state.csv").query("outcome == @outcome and version == @version")
+    states = [s for s in STUDY_STATES if s in set(h["state"])]
+    h = h.set_index(["dimension", "state"])
+    rows = [[DIMENSIONS[d]] + [coef(*h.loc[(d, st), ["theta", "theta_se", "theta_p"]]) if (d, st) in h.index else ""
+                               for st in states]
+            for d in DIMENSIONS if d in h.index.get_level_values(0)]
+    return html_table([""] + states, rows)
+
+
+def event_coefs(spec="main", outcome="fcr"):
+    """Event-study coefficients (step 11) indexed by (state, e), with a two-sided p-value from
+    the t distribution with (schools - 1) df, the same critical value as step 11's CIs."""
+    es = pd.read_csv(TABLES / "event_study_by_state.csv").query("spec == @spec and outcome == @outcome")
+    es["p"] = 2 * stats.t.sf((es["beta"] / es["se"]).abs(), es["n_schools_total"] - 1)
+    return es.set_index(["state", "e"])
+
+
+def first_class_table():
+    """Table 8: headline beta (main) and the event-study e = 0 and e = 1 coefficients for FAFSA
+    completion, each per unit dose and times the state's mean dose, with the pre-trend p-value."""
+    fs = pd.read_csv(TABLES / "first_stage_by_state.csv").query("spec == 'main'").set_index("state")
+    es = event_coefs()
+    pt = pd.read_csv(TABLES / "event_study_pretrends.csv") \
+        .query("spec == 'main' and outcome == 'fcr' and test == 'pre_no_dose'").drop_duplicates("state") \
+        .set_index("state")["p"]
+    cell = lambda st, e: coef(*es.loc[(st, e), ["beta", "se", "p"]]) if (st, e) in es.index else ""
+    rows = []
+    for st in [s for s in STUDY_STATES if s in fs.index and (s, 0) in es.index]:
+        f, e0, dose = fs.loc[st], es.loc[(st, 0)], fs.loc[st, "mean_dose"]
+        rows.append([STATE_NAMES[st], int(e0.class_year), coef(f.beta, f.se, f.p), f"{100 * f.beta * dose:.1f}",
+                     cell(st, 0), f"{100 * e0.beta * dose:.1f}", cell(st, 1), num(dose),
+                     f"{pt[st]:.3f}" if pd.notna(pt.get(st)) else "", count(f.n_schools)])
+    return html_table(["State", "First covered class", "Headline β", "Headline β × mean dose (pp)",
+                       "e = 0", "e = 0 × mean dose (pp)", "e = 1", "Mean dose", "Pre-trend p (no dose classes)",
+                       "Schools"], rows)
+
+
+def waiver_tier(waiver_by):
+    """Who besides the student's family can excuse a student from the requirement, from the
+    `waiver_by` text: school or district staff (counselor, principal, teacher, designee; California's LEA
+    must exempt a pupil unable to complete; New Hampshire's principal attests a good-faith effort), a superintendent
+    (Alabama's district superintendent; Louisiana's state superintendent on an LEA petition),
+    or no one (family or adult student only). Colorado leaves the conditions to each district."""
+    w = str(waiver_by).lower()
+    if w in ("n/a", "nan", ""):
+        return "No student requirement"
+    if "local education provider" in w:
+        return "Set by the district"
+    if any(k in w for k in ("counselor", "principal", "teacher", "designee", "exempt")):
+        return "School or district staff"
+    return "Superintendent (district or state)" if "superintendent" in w else "Family or adult student only"
+
+
+def waiver_table():
+    """Table 9: every mandate state's design, waiver tier and district support duty, in adoption order
+    (STUDY_STATES), with the headline beta and e = 0 coefficient where estimated."""
+    pol = pd.read_csv(POLICY)
+    pol["tier"] = pd.Categorical(pol["waiver_by"].map(waiver_tier), WAIVER_TIERS, ordered=True)
+    pol["order"] = pol["state"].map(STUDY_STATES.index)
+    fs = pd.read_csv(TABLES / "first_stage_by_state.csv").query("spec == 'main'").set_index("state")
+    es = event_coefs()
+    rows = [[STATE_NAMES[r.state], r.tier, html.escape(str(r.waiver_by)),
+             LEA_SUPPORT[r.lea_support] + (f"<br><small>{html.escape(r.lea_support_detail)}</small>"
+                                           if isinstance(r.lea_support_detail, str) else ""),
+             r.policy_type.replace("_", " "),
+             r.graduation_consequence.replace("_good_faith", " (good-faith exception)").replace("_", " "),
+             int(r.first_covered_class),
+             coef(*fs.loc[r.state, ["beta", "se", "p"]]) if r.state in fs.index else "",
+             coef(*es.loc[(r.state, 0), ["beta", "se", "p"]]) if (r.state, 0) in es.index else ""]
+            for r in pol.sort_values("order").itertuples()]
+    return html_table(["State", "Waiver tier", "Who can waive", "District support duty", "Policy type", "Diploma",
+                       "First covered class",
+                       "Headline β", "e = 0"], rows)
+
+
 def main():
     rf_table, defs = reduced_form_table()
     rf = pd.read_csv(TABLES / "reduced_form_by_state.csv").query("spec == 'main'")
     drops = "; ".join(f"{STATE_NAMES[r.state]} {r.dropped_no_outcome} with no outcome, "
                       f"{r.dropped_partial_outcome} missing some classes"
                       for r in rf.itertuples() if r.dropped_no_outcome + r.dropped_partial_outcome)
+    # First-stage states without a reduced form: no post-mandate outcome yet
+    missing = [STATE_NAMES[s] for s in STUDY_STATES
+               if s in set(pd.read_csv(TABLES / "first_stage_by_state.csv")["state"]) - set(rf["state"])]
+    names = " and ".join([", ".join(missing[:-1]), missing[-1]] if len(missing) > 1 else missing)
+    no_post = (f"{names} {'have' if len(missing) > 1 else 'has'} no post-mandate outcome yet; " if missing
+               else "Every first-stage state has a post-mandate outcome; ")
     parts = [
         "<h1>Results tables</h1>",
         "<h2>Table 1A. Characteristics of sample high schools, by state: first-stage sample</h2>",
@@ -211,14 +342,17 @@ def main():
         "specification omits it because CCD has no FRL data for its first covered class. Dose = 1 − mean completion "
         "in the two dose classes. Sample: regular and career/technical public high schools, never virtual, "
         "with no window class in which seniors exceed 75% of grades 9-12 (main and no FRL); the Deneault-screens rows drop only special-education schools, keeping alternative "
-        "and virtual schools, with the no-FRL controls. Colorado and Maryland (no FAFSA requirement) are excluded. Preliminary: grade-12 enrollment denominator. "
+        "and virtual schools, with the no-FRL controls. Colorado and Maryland (no FAFSA requirement) are excluded. Main and no FRL use Deneault's window "
+        "(e = -4 to +1 where available); the common window (e = -3 to 0 in every state, main controls) is the input to "
+        "the pooling, so its estimates match the pooling report's own estimates. Preliminary: grade-12 enrollment denominator. "
         "* p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
         "<h2>Table 3. Reduced form: college enrollment on dose × post, by state</h2>", rf_table,
         "<p class='note'>Notes: As Table 2, with the state's college enrollment rate (share of graduates) as the "
         "outcome, on the first-stage sample limited to window classes with outcome data and schools with the "
         "outcome in every one of them. The first stage is re-estimated on the same sample (main specification; standard "
-        "error only, no stars), and RF / FS is the ratio of the two coefficients (no standard error). Oklahoma, New York, and New Jersey have "
-        "no post-mandate outcome yet; Connecticut and Pennsylvania outcomes are not built; Colorado and Maryland are excluded. "
+        "error only, no stars), and RF / FS is the ratio of the two coefficients (no standard error); both use the main "
+        "specification. The common-window column is the reduced form over e = -3 to 0, the input to the pooling. "
+        f"{no_post}Connecticut and Pennsylvania outcomes are not built; Colorado and Maryland are excluded. "
         f"Outcomes differ by state, so coefficients compare within a state, not across states: {defs}. "
         f"Schools dropped by the outcome requirement (main): {drops}. "
         "* p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
@@ -241,6 +375,57 @@ def main():
         "is the reference class, not a dose class. Pre-trend p: event-study Wald test that all pre-period "
         "coefficients except the dose classes and the reference class are 0 (output/tables/event_study_pretrends.csv, "
         "pre_no_dose); blank where none can be tested. * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
+        "<h2>Table 6. Graduation: 4-year graduation rate on dose × post, by state</h2>", graduation_table(),
+        "<p class='note'>Notes: As Table 3, with the school's federal 4-year adjusted cohort graduation rate (ACGR, "
+        "0-1) from the state's own file as the outcome; standard errors clustered by school in parentheses (the federal rate where a state also publishes a state rate; "
+        "regular diplomas only; New York's total cohort as of August; New Jersey's School Performance Reports). "
+        "Common window: e = -3 to 0 (the pooling input); Deneault window: e = -4 to +1 where available. Pre-trend p: "
+        "event-study Wald tests on the Deneault-window schools that all pre-period coefficients are 0 (all pre) or all "
+        "except the dose classes (no dose classes; blank where only dose classes are pre-period). Share inside EDFacts "
+        "range: share of the state's exact school rates within the EDFacts range for the same school and class "
+        "(± 0.5 for rounding; output/tables/graduation_edfacts_check.csv). Oklahoma publishes no school ACGR for its "
+        "window. The enrollment denominator (graduate counts) is unchanged. * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
+        "<h2>Table 7A. Heterogeneity by school trait: FAFSA completion</h2>", heterogeneity_table("fcr"),
+        "<h2>Table 7B. Heterogeneity by school trait: college enrollment</h2>", heterogeneity_table("enroll"),
+        "<p class='note'>Notes: Each cell is θ, the coefficient on dose × post × Z, from a separate regression per "
+        "state, outcome and trait that adds class × Z fixed effects to the common-window (e = -3 to 0) specification "
+        "of Tables 2 and 3 (standard errors clustered by school in parentheses): how much larger the dose × post effect is in schools above the state's median of the trait "
+        "(rural and charter: the indicator) than in schools below it, at the same dose. Traits are school means over the "
+        "pre-mandate sample classes. Pooled across states in output/pooling_summary.html (section 12); the per-SD "
+        "version and the group pre-trend tests are in output/tables/heterogeneity_by_state.csv and "
+        "heterogeneity_pretrends.csv. Caveat: the dose classes make up part of the window, so traits correlated with "
+        "noisy completion rates (small schools) can show a θ from mean reversion. Blank: the state has no variation in "
+        "the trait or no trait data. * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
+        "<h2>Table 8. FAFSA completion in the first covered class (event study) vs. the headline estimate</h2>",
+        first_class_table(),
+        "<p class='note'>Notes: Headline β: Table 2's main coefficient on dose × post. e = 0 and e = 1: the "
+        "event-study coefficients on dose × the first and second covered classes, relative to the last pre-mandate "
+        "class (e = -1, omitted), from the same sample, controls, weights and fixed effects "
+        "(output/tables/event_study_by_state.csv); p-values from the t distribution with (schools − 1) df. "
+        "Each coefficient is the gain in completion per unit of dose, i.e. for a school with no pre-mandate completions "
+        "relative to one at 100%; × mean dose (percentage points) is that gain for a school at the state's mean dose. "
+        "Both readings assume parallel trends and that schools at zero dose gained nothing. The headline β compares "
+        "the post classes with the average of all window pre classes, including the two dose classes, in which "
+        "high-dose schools dipped (mean reversion from building the dose from those classes); e = 0 compares with e = -1 "
+        "only, which is not a dose class, so it avoids most of that bias but depends on e = -1 being a typical class "
+        "(Illinois 2020 and Alabama and Texas 2021 are COVID classes; the 2025 adopters' e = -1 is 2024, the FAFSA "
+        "rollout). Pre-trend p: Table 5's test on the pre classes other than the dose and reference classes "
+        "(blank: none to test). * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
+        "<h2>Table 9. Mandate design and waiver strictness, by state</h2>", waiver_table(),
+        "<p class='note'>Notes: Policy fields from data/policy/state_mandates.csv (statute or regulation in its "
+        "citation column). Waiver tier: who besides the student's family (parent, guardian, or an adult or "
+        "emancipated student) can excuse a student, from strictest to loosest: no one; a superintendent (Alabama: the district "
+        "superintendent; Louisiana: the state superintendent on an LEA's petition); or school or district staff (counselor, "
+        "principal, teacher, or designee; California's district must exempt a pupil unable to complete; New Hampshire's "
+        "principal can attest a good-faith effort to help, and the diploma is then awarded; conditions in 'Who can waive'); Colorado leaves waiver conditions to each district. California and New York put the requirement "
+        "on districts and do not withhold the diploma; Maryland has no student requirement. District support duty: what the mandate (or its rules) requires districts "
+        "or schools to do to help students file, from EdTrust (2025) state profiles (state_mandates.csv lea_support; "
+        "page in lea_support_source): must assist students (help completing the form, outreach); must provide "
+        "information only, or direct students to assistance; opt-out forms only; grant-funded support at grantee "
+        "schools; none stated (EdTrust describes no district duty for the covered classes). California and New Hampshire "
+        "checked against the statute text; other states from EdTrust. Estimates as in Table 8; "
+        "blank for Colorado and Maryland (excluded) and Connecticut and Pennsylvania (first covered class 2027). "
+        "With 11 estimated states, the comparison is descriptive. * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
     ]
     OUT.write_text(f"<html><head><meta charset='utf-8'>{STYLE}</head><body>{''.join(parts)}</body></html>",
                    encoding="utf-8")

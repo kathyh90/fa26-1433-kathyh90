@@ -9,6 +9,7 @@ Usage (from the repository root):
     uv run --locked python code/00_download_raw_data.py --dry-run       # list what would be fetched
     uv run --locked python code/00_download_raw_data.py --check         # check files already downloaded
     uv run --locked python code/00_download_raw_data.py --prune         # drop manifest rows of deleted files
+    uv run --locked python code/00_download_raw_data.py --catalog       # only rewrite state_data_sources.csv
 
 Each new file is checked before it is kept: binary types must start with
 their signature (.xlsx/.zip "PK", .xls OLE2, .pdf "%PDF") and text types
@@ -234,7 +235,12 @@ def main():
                         help="only check that downloaded files match their type, then exit")
     parser.add_argument("--prune", action="store_true",
                         help="only remove manifest rows for files no longer on disk, then exit")
+    parser.add_argument("--catalog", action="store_true",
+                        help="only write the source catalog (no downloads), then exit; used by run.sh")
     args = parser.parse_args()
+    if args.catalog:
+        write_catalog()
+        return
     if args.check:
         sys.exit(1 if check_existing(load_manifest()) else 0)
     if args.prune:

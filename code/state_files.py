@@ -265,8 +265,10 @@ IL_DIR = RAW / "IL" / "isbe_report_card"
 def il_code(c):
     """Illinois school code in one form: RCDTS (region 2, county 3, district 4,
     type 2, school 4 = 15 digits) without the 2-digit type, as CCD writes it for
-    2014-15 to 2022-23 (13 digits); CCD gives the full RCDTS from 2023-24."""
-    c = re.sub(r"\D", "", str(c))      # 2025 writes it with dashes: 01-009-2620-26-0002
+    2014-15 to 2022-23 (13 characters); CCD gives the full RCDTS from 2023-24.
+    Letters are kept: charter and some district codes contain one (ISBE
+    07016901025001C = CCD 070169010001C; 11012004C260001 = 11012004C0001)."""
+    c = re.sub(r"[^0-9A-Za-z]", "", str(c)).upper()   # 2025 writes it with dashes: 01-009-2620-26-0002
     return c[:9] + c[11:] if len(c) == 15 else c
 
 
@@ -360,6 +362,26 @@ def il_college_enrollment():
             recs[c], recs[f"{c}_bound"] = raw.map(value), raw.map(bound)
         out.append(recs.drop(columns="type"))
     return pd.concat(out, ignore_index=True)
+
+
+IL_LOW_INCOME = "% Student Enrollment - Low Income"
+
+
+def il_low_income(year):
+    """School share of low-income students (0-1) in report card year `year` (= school
+    year year-1 to year, the same year as CCD's class_year), keyed by il_code. Illinois
+    reports this count to CCD as FRL (equal in 2019-2020, DECISIONS 2026-11-19).
+    Workbook years only (2018 on); empty if the year or column is missing."""
+    f = next((p for p in IL_DIR.glob(f"{year}*.xlsx") if re.search(r"Data-Set|Pub-Data", p.name)), None)
+    if f is None:
+        return pd.DataFrame(columns=["code", "pct_low_income"])
+    d = pd.read_excel(f, sheet_name="General", dtype=str)
+    if IL_LOW_INCOME not in d or "School Name" not in d:
+        return pd.DataFrame(columns=["code", "pct_low_income"])
+    d = d[d["School Name"].notna()]   # school rows (districts and the state have no school name)
+    return pd.DataFrame({"code": d["RCDTS"].map(il_code),
+                         "pct_low_income": pd.to_numeric(d[IL_LOW_INCOME], errors="coerce") / 100}
+                        ).dropna().drop_duplicates("code")
 
 
 # Report card year -> graduating class of its postsecondary enrollment data:
@@ -1015,6 +1037,8 @@ def nj_postsecondary():
         d.columns = [" ".join(str(c).split()) for c in d.loc[hdr]]
         d = d.loc[hdr + 1:]
         d = d[d["School District State"] == "School"]
+        if "Student Group" in d:                  # 2024-25 file on: one row per school x student group
+            d = d[d["Student Group"] == "All Students"]
         long = d.melt(id_vars=[d.columns[0], "School Name"], value_vars=[c for c in d if "Class of" in c],
                       var_name="column", value_name="cell")
         long["window"] = long["column"].str.extract(r"^(Fall|16-month)")[0].map(NJ_WINDOWS)
@@ -1059,6 +1083,238 @@ def nj_acgr_graduates():
             "grad_rate": pd.to_numeric(d[col("Graduation Rate")], errors="coerce"),
             "file": f.name}))
     return pd.concat(frames, ignore_index=True)
+
+
+# ---------------------------------------------------------------------------
+# Federal 4-year adjusted cohort graduation rates (graduation outcome, step 17)
+# Each reader returns one row per school x class: class_year, code, name, cohort,
+# graduates, grad_rate (percent), grad_rate_bound ('>', '<', or ''), file. Where a
+# state publishes a federal and a state rate, the federal one is used.
+# ---------------------------------------------------------------------------
+
+GRAD_COLS = ["class_year", "code", "name", "cohort", "graduates", "grad_rate", "grad_rate_bound", "file"]
+
+
+def masked(s):
+    """Numbers with suppression codes ('*', '-1', '-3', '.', 's', '***') as missing."""
+    v = s.map(value)
+    return v.where(v >= 0)
+
+
+def grad_frame(d):
+    """Standard column order; rate from graduates / cohort where only counts are given."""
+    for c in GRAD_COLS:
+        if c not in d:
+            d[c] = "" if c == "grad_rate_bound" else float("nan")
+    d["grad_rate"] = d["grad_rate"].fillna(100 * d["graduates"] / d["cohort"].where(d["cohort"] > 0))
+    return d[GRAD_COLS].reset_index(drop=True)
+
+
+def la_grad_federal():
+    """Louisiana: LDOE 4-year cohort graduation rate by site (rates only)."""
+    return grad_frame(la_grad_rates().assign(name=""))
+
+
+def il_grad_federal():
+    """Illinois: report card 'High School 4-Year Graduation Rate' (ACGR); report card
+    year Y = class Y (docs/source-notes.md, Illinois). School rows only."""
+    out = []
+    for y in il_report_years():
+        d = il_report_card(y)
+        if "grad_rate_4yr" not in d:
+            continue
+        d = d[(d["type"].astype(str).str.strip() == "School") & d["name"].notna()]
+        raw = d["grad_rate_4yr"].fillna("")
+        out.append(pd.DataFrame({"class_year": y, "code": d["code"].str.strip(), "name": d["name"].str.strip(),
+                                 "grad_rate": raw.map(value), "grad_rate_bound": raw.map(bound),
+                                 "file": f"report card {y}"}))
+    return grad_frame(pd.concat(out, ignore_index=True).dropna(subset=["grad_rate"]))
+
+
+def al_grad_federal():
+    """Alabama: ALSDE cohort app, Federal Grad Rate and the adjusted cohort (classes 2019-2025)."""
+    d = al_cohort_grad()
+    return grad_frame(d.rename(columns={"grad_rate_federal": "grad_rate", "graduates_federal": "graduates"}))
+
+
+def nj_grad_federal():
+    """New Jersey: School Performance Reports, sheet 'FederalGraduationRates' (report years
+    2020-21 on), 'Schoolwide' rows, column '<Y> 4-Year Federal Graduation Rate' (class Y;
+    not the 'State:' benchmark column). NJDOE's separate ACGR files (njdoe_acgr, used for
+    the graduate denominator) are the state calculation, which counts every
+    state-endorsed diploma. The 2024-25 report uses 'All Students', '4YrCohort' ('Cohort
+    2025') and '4YrGraduationRateFederal_School'. Rates only; 'N', '*' and text are missing. code = CDS as in nj_acgr_graduates."""
+    out = []
+    for f in sorted((RAW / "NJ" / "njdoe_spr").glob("*_Database_SchoolDetail.xlsx")):
+        if "FederalGraduationRates" not in pd.ExcelFile(f).sheet_names:
+            continue
+        raw = pd.read_excel(f, sheet_name="FederalGraduationRates", header=None, dtype=str).fillna("")
+        hdr = next(i for i in range(10) if (raw.iloc[i] == "StudentGroup").any())
+        d = raw.iloc[hdr + 1:].set_axis(raw.iloc[hdr].str.strip(), axis=1)
+        d = d[d["StudentGroup"].str.strip().isin(["Schoolwide", "All Students"]) & ~d["SchoolCode"].isin(["888", "999", ""])]
+        if "4YrCohort" in d:            # 2024-25 layout: 'Cohort 2025' and '4YrGraduationRateFederal_School'
+            rate, cls = "4YrGraduationRateFederal_School", d["4YrCohort"].str.extract(r"(\d{4})")[0].astype(int)
+        else:
+            rate = next(c for c in d.columns if re.fullmatch(r"\d{4} 4-Year Federal Graduation Rate", c))
+            cls = int(rate[:4])
+        out.append(pd.DataFrame({"class_year": cls,
+                                 "code": d["CountyCode"].str.zfill(2) + d["DistrictCode"].str.zfill(4) + d["SchoolCode"].str.zfill(3),
+                                 "name": d["SchoolName"], "grad_rate": d[rate].map(value),
+                                 "grad_rate_bound": d[rate].map(bound), "file": f.name}))
+    return grad_frame(pd.concat(out, ignore_index=True))
+
+
+def tx_grad_federal():
+    """Texas: TEA campus 4-year longitudinal (grade-9 cohort) rates, the rows calculated
+    for federal accountability (CALC_FOR_STATE_ACCT = No; the 'Yes' rows apply state
+    statutory exclusions). Masked cells (-1, -3, '.') are missing. code = 9-digit campus ID."""
+    out = []
+    for f in sorted((RAW / "TX" / "tea_grad").glob("campus_4yr_class*.xlsx")):
+        sheet = pd.ExcelFile(f).sheet_names[-1]
+        d = pd.read_excel(f, sheet_name=sheet, dtype=str)
+        d = d[d["CALC_FOR_STATE_ACCT"].str.strip().str.lower() == "no"]
+        out.append(pd.DataFrame({"class_year": int(re.search(r"class(\d{4})", f.name)[1]),
+                                 "code": d["CAMPUS"].str.strip().str.zfill(9), "name": d["CAMPNAME"],
+                                 "cohort": masked(d["CAMP_ALLD"]), "graduates": masked(d["CAMP_ALLN_GRAD"]),
+                                 "grad_rate": masked(d["CAMP_ALLR_GRAD"]), "file": f.name}))
+    return grad_frame(pd.concat(out, ignore_index=True))
+
+
+def ca_grad_federal():
+    """California: CDE ACGR files, school rows, all students: regular high school diploma
+    graduates / adjusted cohort (CHSPE, adult-education and other completers are not
+    graduates in the ACGR). Class from AcademicYear ('2022-23' = 2023); duplicate rows
+    under 'All' charter / DASS statuses are dropped as in ca_college_going."""
+    out = []
+    for f in sorted((RAW / "CA" / "cde_acgr").glob("acgr_class*.txt")):
+        d = pd.read_csv(f, sep="\t", dtype=str, encoding="utf-8-sig", encoding_errors="replace")
+        status = [c for c in d.columns if c in ("CharterSchool", "DASS", "AlternativeSchoolAccountabilityStatus")]
+        d = d[(d["AggregateLevel"] == "S") & (d["ReportingCategory"] == "TA")]
+        d = d[~d[status].apply(lambda c: c.str.strip().eq("All")).any(axis=1)]
+        d = d[~d["SchoolCode"].str.strip().isin(["0000000", "0000001"])]
+        out.append(pd.DataFrame({"class_year": d["AcademicYear"].map(class_of), "code": d["SchoolCode"].str.strip(),
+                                 "name": d["SchoolName"].str.strip(), "cohort": masked(d["CohortStudents"]),
+                                 "graduates": masked(d["Regular HS Diploma Graduates (Count)"]),
+                                 "grad_rate": masked(d["Regular HS Diploma Graduates (Rate)"]), "file": f.name}))
+    return grad_frame(pd.concat(out, ignore_index=True))
+
+
+def in_grad_federal():
+    """Indiana: IDOE 'Federal Graduation Rate' workbooks (classes 2018 on; earlier files
+    hold Indiana's own rate, which counts waiver graduates), sheet 'School Pub Disagg',
+    the 'Total' block: cohort count, graduates, rate. code = 4-digit IDOE school ID."""
+    files = {}
+    for f in sorted([*(RAW / "IN" / "idoe_archive").glob("*.xlsx"), *(RAW / "IN" / "idoe_data_center").glob("*.xlsx")]):
+        if re.search(r"federal", f.name, re.I):
+            files.setdefault(int(f.name[:4]), f)         # one file per class (2023 is in both folders)
+    out = []
+    for y, f in sorted(files.items()):
+        raw = pd.read_excel(f, sheet_name="School Pub Disagg", header=None, dtype=str).fillna("")
+        hdr = next(i for i in range(10) if raw.iloc[i].astype(str).str.contains("SCHOOL ID", case=False).any())
+        group = raw.iloc[hdr - 1].replace("", None).ffill().fillna("").str.strip()
+        label = raw.iloc[hdr].astype(str).str.strip().str.lower()
+        col = lambda pat, g=None: next(j for j in range(raw.shape[1])
+                                       if re.search(pat, label[j]) and (g is None or group[j] == g))
+        d = raw.iloc[hdr + 1:]
+        out.append(pd.DataFrame({"class_year": y, "code": d[col(r"school id")].str.strip().str.zfill(4),
+                                 "name": d[col(r"school name")].str.strip(),
+                                 "cohort": masked(d[col(r"cohort", "Total")]),
+                                 "graduates": masked(d[col(r"graduates", "Total")]),
+                                 "grad_rate": masked(d[col(r"rate", "Total")]), "file": f.name}))
+    d = pd.concat(out, ignore_index=True).dropna(subset=["code"])
+    d = d[d["code"].str.fullmatch(r"\d{4}")]
+    d["grad_rate"] = d["grad_rate"].where(d["grad_rate"] > 1, d["grad_rate"] * 100)   # some files give a fraction
+    return grad_frame(d)
+
+
+def nh_grad_federal():
+    """New Hampshire: iPlatform 'Cohort Graduation and Dropout Rate' by school (manual
+    exports): class cohort, graduates, rate. The file has school names only; the
+    5-digit school number comes from the same platform's completers files (names are
+    unique there). Unmatched names keep 'NAME:<name>'."""
+    codes = nh_completers_status().drop_duplicates("name").set_index("name")["code"]
+    recs = []
+    for f in sorted((NH_MANUAL / "iplatform_cohort_counts").glob("cohort_counts_by_school_class*.xlsx")):
+        rows = list(sheet_rows(f))
+        start = next(i for i, r in enumerate(rows) if "School Name" in r) + 1
+        for r in rows[start:]:
+            if len(r) > 6 and r[3] and value(r[4]) == value(r[4]):           # a school row with a cohort
+                recs.append({"class_year": int(re.search(r"class(\d{4})", f.name)[1]),
+                             "code": codes.get(r[3], "NAME:" + r[3]), "name": r[3], "cohort": value(r[4]),
+                             "graduates": value(r[5]), "grad_rate": 100 * value(r[6]), "file": f.name})
+    return grad_frame(pd.DataFrame(recs))
+
+
+def ne_grad_federal():
+    """Nebraska: NDE cohort graduation files, school rows ('SC'), all students, 4-year
+    cohort; class = GraduationCohort. Graduates and rate are published (no cohort
+    count). Headers change across years (the 2019-20 file has none); rates are a
+    fraction before 2023-24 and a percent after. code as in ne_college_going."""
+    old = ["level", "schoolyear", "county", "district", "school", "name", "graduationcohort", "cohortyear",
+           "subgroupdescription", "graduatecount", "graduationrate", "dataasof"]
+    out = []
+    for f in sorted(NE_NEP.glob("Cohort_*")):
+        d = pd.read_csv(f, dtype=str, encoding="latin-1")
+        d.columns = [re.sub(r"[^a-z]", "", c.lower()) for c in d.columns]
+        if d.columns[0] == "st":                                             # no header row
+            d = pd.read_csv(f, dtype=str, encoding="latin-1", header=None).iloc[:, :12]
+            d.columns = old
+        d = d.rename(columns={"type": "level", "agencyname": "name", "description": "subgroupdescription",
+                              "graduationcount": "graduatecount", "graduationpct": "graduationrate"})
+        d = d[(d["level"] == "SC") & (d["cohortyear"].astype(str).str.strip() == "4")
+              & d["subgroupdescription"].str.lower().str.startswith("all")]
+        rate = masked(d["graduationrate"])
+        out.append(pd.DataFrame({"class_year": d["graduationcohort"].astype(int),
+                                 "code": d["county"].str.zfill(2) + d["district"].str.zfill(4) + d["school"].str.zfill(3),
+                                 "name": d["name"], "graduates": masked(d["graduatecount"]),
+                                 "grad_rate": rate.where(rate > 1.5, rate * 100), "file": f.name}))
+    d = pd.concat(out, ignore_index=True).sort_values("file").drop_duplicates(["class_year", "code"], keep="last")
+    return grad_frame(d)
+
+
+def ny_access_table(path, pattern):
+    """The first table whose name matches pattern in the Access database (.accdb or
+    .mdb) inside a NYSED zip, read from a temporary extract (data/raw is not changed)."""
+    with zipfile.ZipFile(path) as zf, tempfile.TemporaryDirectory() as tmp:
+        member = sorted(n for n in zf.namelist() if n.lower().endswith((".accdb", ".mdb")))[0]
+        zf.extract(member, tmp)
+        db = AccessParser(f"{tmp}/{member}")
+        table = next(t for t in db.catalog if re.search(pattern, t, re.I) and not t.startswith("MSys"))
+        d = pd.DataFrame(db.parse_table(table)).astype(str)
+    d.columns = [c.lower() for c in d.columns]
+    return d
+
+
+def ny_grad_federal():
+    """New York: NYSED graduation-rate databases ('YY-YY_gradrate', classes 2015 on),
+    school rows, All Students, the 4-year outcome of the Total Cohort (students who
+    first entered grade 9 in year Y; class = Y + 4), as of August where both June and
+    August outcomes are given (the federal rate counts summer graduates).
+    code = 12-digit BEDS code. The 15-16 and 17-18 databases cannot be decoded by
+    access_parser, so classes 2016 and 2018 are missing (outside NY's window)."""
+    out = []
+    for f in sorted(NY_NYSED.glob("[0-9][0-9]-[0-9][0-9]_gradrate*.zip")):
+        try:
+            d = ny_access_table(f, r"GRAD_RATE")
+        except UnicodeDecodeError:      # 15-16 and 17-18 (classes 2016, 2018): text access_parser cannot decode
+            print(f"  NY {f.name}: Access text encoding not readable; class skipped")
+            continue
+        m = d["membership_desc"].str.extract(r"^(\d{4}) Total Cohort - 4 Year Outcome(?P<aug> - August)?")
+        d = d.assign(entry=m[0], aug=m["aug"].notna())
+        d = d[d["entry"].notna() & (d["aggregation_type"] == "School") & (d["subgroup_name"] == "All Students")]
+        if d["aug"].any():
+            d = d[d["aug"]]
+        out.append(pd.DataFrame({"class_year": d["entry"].astype(int) + 4, "code": d["aggregation_code"].str.strip(),
+                                 "name": d["aggregation_name"], "cohort": masked(d["enroll_cnt"]),
+                                 "graduates": masked(d["grad_cnt"]), "grad_rate": masked(d["grad_pct"].str.rstrip("%")),
+                                 "file": f.name}))
+    d = pd.concat(out, ignore_index=True).sort_values("file").drop_duplicates(["class_year", "code"], keep="last")
+    return grad_frame(d)
+
+
+GRAD_READERS = {"LA": la_grad_federal, "IL": il_grad_federal, "AL": al_grad_federal, "TX": tx_grad_federal,
+                "CA": ca_grad_federal, "IN": in_grad_federal, "NH": nh_grad_federal, "NE": ne_grad_federal,
+                "NY": ny_grad_federal, "NJ": nj_grad_federal}
 
 
 # ---------------------------------------------------------------------------

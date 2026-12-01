@@ -30,9 +30,9 @@ Specifications:
                main input to the cross-state pooling (DECISIONS 2026-11-15)
 
 Colorado (design undecided) and Maryland (no FAFSA requirement) are left out
-(EXCLUDE_STATES). In states listed in NO_FRL_STATES, main drops the FRL share
-because a window class has no FRL data (Illinois reported none to CCD for
-2020-21, its first covered class); the `controls` column of the output records which set was used.
+(EXCLUDE_STATES). In states listed in NO_FRL_STATES (none now), main drops the FRL share
+because a window class has no FRL data; Illinois's 2020-21 gap in CCD is filled from
+ISBE's low-income count in step 4. The `controls` column of the output records which set was used.
 
 Writes output/tables/first_stage_by_state.csv.
 
@@ -52,9 +52,9 @@ OUT = OUTPUT / "tables" / "first_stage_by_state.csv"
 # MD has no FAFSA requirement (county boards must only encourage and assist;
 # Md. Code Educ. § 7-212). Remove a state here to put it back.
 EXCLUDE_STATES = {"CO", "MD"}
-# Main spec without FRL where a window class lacks FRL data. Revisit IL with
-# FRL from the Illinois Report Card (state data, step 4).
-NO_FRL_STATES = {"IL"}
+# Main spec without FRL where a window class lacks FRL data. Empty since Illinois's
+# 2020-21 FRL is filled from ISBE in step 4 (DECISIONS 2026-11-19).
+NO_FRL_STATES = set()
 DESIGN_SCREENS = ["f_in_ccd", "f_regular_cte", "f_not_virtual", "f_senior_share_ok", "f_ratio_ok",
                   "f_dose_ok", "f_balanced"]
 DENEAULT_SCREENS = ["f_in_ccd", "f_not_special_ed", "f_cohort9_positive", "f_ratio_ok",

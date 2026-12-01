@@ -7,6 +7,9 @@ Reads, for each school year 2014-15 to 2024-25 in data/raw/US/nces_ccd_school/:
   033 Lunch                  free/reduced-price lunch, direct certification
   059 Staff                  teacher FTE
 and the NCES EDGE school locale code from data/raw/US/nces_edge_locations/.
+Where CCD has no FRL for a whole state-year (Illinois 2020-21), frl_total is
+filled from the state's own low-income count (ISBE report card), which Illinois
+also reports to CCD as FRL; frl_source records where each value comes from.
 
 Files are streamed with the system `unzip -p` (several Membership zips use
 Deflate64, which Python's zipfile cannot read), so data/raw is not changed.
@@ -45,6 +48,7 @@ import pandas as pd
 
 from config import DERIVED, RAW, STUDY_STATES
 from matching import stable_ids
+from state_files import il_code, il_low_income
 
 CCD_DIR = RAW / "US" / "nces_ccd_school"
 EDGE_DIR = RAW / "US" / "nces_edge_locations"
@@ -293,6 +297,31 @@ def build_grade9(panel):
           f"class years {g9['class_year'].min()}-{g9['class_year'].max()}")
 
 
+def fill_frl_gaps(out):
+    """Fill FRL in state-years where CCD has no FRL for any school, from a state source
+    measuring the same count (FRL_FILL). Only frl_total is filled (share x CCD enrollment);
+    frl_source records 'ccd', the fill source, or missing."""
+    out["frl_source"] = out["frl_total"].notna().map({True: "ccd", False: pd.NA}).astype("string")
+    for st, (reader, label) in FRL_FILL.items():
+        is_st = out["state"] == st
+        gaps = sorted(y for y, g in out[is_st].groupby("class_year") if g["frl_total"].isna().all())
+        for y in gaps:
+            src = reader(y)
+            rows = is_st & (out["class_year"] == y)
+            code = out.loc[rows, "st_schid"].str.extract(r"([^-]+)$")[0].map(il_code)
+            share = code.map(src.set_index("code")["pct_low_income"])
+            frl = (share * out.loc[rows, "enroll_total"].astype("Float64")).round().astype("Int64")
+            out.loc[rows, "frl_total"] = frl
+            out.loc[rows & out["frl_total"].notna(), "frl_source"] = label
+            print(f"  FRL gap {st} class {y}: {rows.sum():,} CCD schools, {frl.notna().sum():,} filled from {label}"
+                  f" ({len(src):,} source schools; unmatched or no value stay missing)")
+    return out
+
+
+# State sources for CCD FRL gaps: state -> (reader by class_year, frl_source label).
+FRL_FILL = {"IL": (il_low_income, "isbe_low_income")}
+
+
 def main():
     print(f"CCD school years {FIRST_YEAR - 1}-{FIRST_YEAR} to {LAST_YEAR - 1}-{LAST_YEAR}, study states only")
     df = pd.concat([build_year(y) for y in range(FIRST_YEAR, LAST_YEAR + 1)], ignore_index=True)
@@ -316,6 +345,8 @@ def main():
     for c in count_cols:
         out[c] = pd.to_numeric(out[c]).astype("Int64")
     out["teachers_fte"] = pd.to_numeric(out["teachers_fte"]).astype("Float64")
+
+    out = fill_frl_gaps(out)
 
     dup = out.duplicated(["school_id", "class_year"]).sum()
     if dup:

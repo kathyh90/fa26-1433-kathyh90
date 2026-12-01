@@ -210,7 +210,7 @@ loo_rows <- function(est) {
 
 GROUP_COL   <- c("#2a78d6", "#eb6834")   # diploma withheld (x = 0), no diploma (x = 1); categorical slots 1-2
 GROUP_LABEL <- c("Diploma withheld", "No diploma")
-OUTCOME_LABEL <- c(fafsa_completion = "FAFSA completion", college_enrollment = "College enrollment")
+OUTCOME_LABEL <- c(fafsa_completion = "FAFSA completion", college_enrollment = "College-going")
 
 forest_plot <- function(states, path) {
   # Covariate model (main prior): each state's estimate (open) with 95% CI and its shrunk effect
@@ -245,17 +245,20 @@ forest_plot <- function(states, path) {
 }
 
 # ---- Main ----------------------------------------------------------------------------------
-est    <- read_estimates()
-hyper  <- rbind(hyper_rows(est), hyper_rows(read_estimates(SENSITIVITY_INPUT), priors = MAIN_PRIOR))
-states <- state_rows(est)
-loo    <- loo_rows(est)
+# Runs only when called with Rscript; source() from code/16_pool_heterogeneity.R loads the functions only.
+if (sys.nframe() == 0L) {
+  est    <- read_estimates()
+  hyper  <- rbind(hyper_rows(est), hyper_rows(read_estimates(SENSITIVITY_INPUT), priors = MAIN_PRIOR))
+  states <- state_rows(est)
+  loo    <- loo_rows(est)
 
-dir.create(file.path(OUTPUT, "figures"), showWarnings = FALSE)
-write.csv(hyper,  file.path(OUTPUT, "tables", "pooling_hyper.csv"),  row.names = FALSE)
-write.csv(states, file.path(OUTPUT, "tables", "pooling_states.csv"), row.names = FALSE)
-write.csv(loo,    file.path(OUTPUT, "tables", "pooling_loo.csv"),    row.names = FALSE)
-forest_plot(states, file.path(OUTPUT, "figures", "pooling_forest.png"))
+  dir.create(file.path(OUTPUT, "figures"), showWarnings = FALSE)
+  write.csv(hyper,  file.path(OUTPUT, "tables", "pooling_hyper.csv"),  row.names = FALSE)
+  write.csv(states, file.path(OUTPUT, "tables", "pooling_states.csv"), row.names = FALSE)
+  write.csv(loo,    file.path(OUTPUT, "tables", "pooling_loo.csv"),    row.names = FALSE)
+  forest_plot(states, file.path(OUTPUT, "figures", "pooling_forest.png"))
 
-main <- hyper[hyper$model == "no_covariate" & hyper$prior == MAIN_PRIOR & hyper$parameter %in% c("mu", "sigma_beta"), ]
-print(main[, c("input_spec", "outcome", "n_states", "parameter", "mean", "q025", "q975")], row.names = FALSE, digits = 3)
-print(unique(states[, c("outcome", "model", "omega_bar", "lambda_gp")]), row.names = FALSE, digits = 3)
+  main <- hyper[hyper$model == "no_covariate" & hyper$prior == MAIN_PRIOR & hyper$parameter %in% c("mu", "sigma_beta"), ]
+  print(main[, c("input_spec", "outcome", "n_states", "parameter", "mean", "q025", "q975")], row.names = FALSE, digits = 3)
+  print(unique(states[, c("outcome", "model", "omega_bar", "lambda_gp")]), row.names = FALSE, digits = 3)
+}

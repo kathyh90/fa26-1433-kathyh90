@@ -10,6 +10,7 @@ from io import StringIO
 from pathlib import Path
 
 import duckdb
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -524,6 +525,22 @@ class TestCcdSchoolPanel:
         assert self.q("SELECT count(*) FROM c WHERE frl_free + frl_reduced > frl_total") == 0
 
     @needs_panel
+    def test_illinois_frl_gap_filled(self):
+        """Illinois's 2020-21 FRL (missing in CCD) is filled from ISBE's low-income count, which
+        equals CCD FRL in the adjacent years; FRL is filled nowhere else."""
+        assert self.q("SELECT count(*) FROM c WHERE frl_source = 'isbe_low_income' "
+                      "AND NOT (state = 'IL' AND class_year = 2021)") == 0
+        assert self.q("SELECT count(*) FROM c WHERE state = 'IL' AND class_year = 2021 AND enroll_g12 > 0 "
+                      "AND frl_source = 'isbe_low_income'") > 600
+        assert self.q("SELECT count(*) FROM c WHERE (frl_total IS NULL) <> (frl_source IS NULL)") == 0
+        ccd = pd.read_parquet(ccd_panel.OUT, columns=["state", "class_year", "st_schid", "frl_total", "enroll_total", "enroll_g12"]
+                              ).query("state == 'IL' and class_year == 2020 and enroll_g12 > 0 and enroll_total > 0")
+        ccd = ccd.assign(ccd=ccd["frl_total"].astype(float) / ccd["enroll_total"].astype(float))
+        isbe = state_files.il_low_income(2020).set_index("code")["pct_low_income"]
+        both = ccd.assign(isbe=ccd["st_schid"].str.extract(r"([^-]+)$")[0].map(state_files.il_code).map(isbe)).dropna()
+        assert len(both) > 600 and (both["isbe"] - both["ccd"]).abs().median() < 0.005
+
+    @needs_panel
     def test_school_types_standardized(self):
         """Every CCD school type maps to a standard label."""
         assert self.q("SELECT count(*) FROM c WHERE school_type IS NOT NULL AND school_type_std IS NULL") == 0
@@ -684,9 +701,14 @@ class TestFirstStage:
         assert {"f_balanced_common", "f_senior_share_ok_common"} <= set(screens)
         assert not {"f_balanced", "f_senior_share_ok"} & set(screens)
         assert controls == first_stage.SPECS["main"][1]
-        for spec in first_stage.FRL_SPECS:
-            assert "share_frl" not in first_stage.spec_controls(spec, "IL")
-            assert "share_frl" in first_stage.spec_controls(spec, "TX")
+        saved = first_stage.NO_FRL_STATES
+        try:
+            first_stage.NO_FRL_STATES = {"XX"}   # rule checked on a placeholder state (none listed now)
+            for spec in first_stage.FRL_SPECS:
+                assert "share_frl" not in first_stage.spec_controls(spec, "XX")
+                assert "share_frl" in first_stage.spec_controls(spec, "TX")
+        finally:
+            first_stage.NO_FRL_STATES = saved
 
     @needs_results
     def test_common_window_runs_in_every_main_state(self):
@@ -742,6 +764,9 @@ class TestStateOutcomes:
         report card year Y holds the postsecondary enrollment of class Y-2."""
         assert state_files.il_code("010010010260001") == state_files.il_code("0100100100001") == "0100100100001"
         assert state_files.il_code("01-001-0010-26-0001") == "0100100100001"
+        # letters in charter and district codes are kept, so ISBE and CCD codes still match
+        assert state_files.il_code("07016901025001C") == state_files.il_code("070169010001C") == "070169010001C"
+        assert state_files.il_code("11012004C260001") == state_files.il_code("11012004C0001") == "11012004C0001"
         years = state_files.il_report_years()
         assert set(state_files.IL_CLASS_OF) == set(years) and years[0] == 2015
         assert years == list(range(2015, years[-1] + 1))      # no report card year missing
@@ -1093,6 +1118,47 @@ class TestExportTables:
         assert {names[s] for s in fs["state"]} <= set(t2["State"]) and {names[s] for s in rf["state"]} <= set(t3["State"])
         assert set(rf["state"]) <= set(t1.columns) and set(fs["state"]) <= set(t1a.columns)
 
+    @needs(export_tables.OUT, "10_export_tables.py")
+    def test_graduation_and_heterogeneity_tables(self):
+        """Table 6 has a row for every state in graduation_by_state.csv; Tables 7A/7B a column for
+        every state and a row for every dimension in heterogeneity_by_state.csv (median version)."""
+        html = export_tables.OUT.read_text(encoding="utf-8")
+        tables = {h.split(".")[0]: pd.read_html(StringIO(t))[0]
+                  for h, t in re.findall(r"<h2>(.*?)</h2>(<table>.*?</table>)", html)}
+        grad = pd.read_csv(export_tables.TABLES / "graduation_by_state.csv")
+        assert {export_tables.STATE_NAMES[s] for s in grad["state"]} == set(tables["Table 6"]["State"])
+        het = pd.read_csv(export_tables.TABLES / "heterogeneity_by_state.csv").query("version == 'median'")
+        for key, o in [("Table 7A", "fcr"), ("Table 7B", "enroll")]:
+            h = het[het["outcome"] == o]
+            assert set(h["state"]) == set(tables[key].columns[1:])
+            assert len(tables[key]) == h["dimension"].nunique()
+
+    def test_waiver_tier(self):
+        """Staff (or a district exemption) beats superintendent; family-only, district-set and no-requirement texts map to their tiers."""
+        t = export_tables.waiver_tier
+        assert t("parent; student 18+; school counselor for good cause") == "School or district staff"
+        assert t("parent or guardian; LEA must exempt a pupil unable to complete") == "School or district staff"
+        assert t("parent; emancipated or adult student; superintendent may waive") == "Superintendent (district or state)"
+        assert t("parent or guardian; student 18+") == "Family or adult student only"
+        assert t("conditions set by the local education provider") == "Set by the district"
+        assert t("n/a") == t(float("nan")) == "No student requirement"
+
+    @needs(export_tables.OUT, "10_export_tables.py")
+    def test_first_class_and_waiver_tables(self):
+        """Table 8 has a row for every state with a main FAFSA e = 0 coefficient, whose e = 0 cell matches
+        the event-study CSV; Table 9 has a row for every state in state_mandates.csv."""
+        html = export_tables.OUT.read_text(encoding="utf-8")
+        tables = {h.split(".")[0]: pd.read_html(StringIO(t))[0]
+                  for h, t in re.findall(r"<h2>(.*?)</h2>(<table>.*?</table>)", html)}
+        es = export_tables.event_coefs().xs(0, level="e")
+        t8 = tables["Table 8"].set_index("State")
+        assert set(t8.index) == {export_tables.STATE_NAMES[s] for s in es.index}
+        for st, r in es.iterrows():
+            assert t8.loc[export_tables.STATE_NAMES[st], "e = 0"].startswith(f"{r.beta:.3f}")
+        pol = pd.read_csv(export_tables.POLICY)
+        assert set(tables["Table 9"]["State"]) == {export_tables.STATE_NAMES[s] for s in pol["state"]}
+        assert set(pol["lea_support"]) <= set(export_tables.LEA_SUPPORT)   # every support category has a label
+
 
 # --- code/11_event_study.py: event study and pre-trend tests -------------------
 
@@ -1212,3 +1278,122 @@ class TestAggregation:
         h = pd.read_csv(OUTPUT / "tables" / "pooling_hyper.csv").query("input_spec == 'common_window' and prior == 'main'")
         assert len(c) == len(h)
         assert c["match"].all() and (c["max_rhat"] < 1.01).all()
+
+
+# ---- 15_heterogeneity.py, 16_pool_heterogeneity.R -------------------------------------------
+
+heterogeneity = load("heterogeneity", "15_heterogeneity.py")
+HET = OUTPUT / "tables" / "heterogeneity_by_state.csv"
+
+
+class TestHeterogeneity:
+    def test_group_var(self):
+        """Median split is 0/1 above the median (binary traits pass through); z-score has mean 0, SD 1."""
+        z = pd.Series([0.1, 0.2, 0.3, 0.4])
+        assert heterogeneity.group_var(z, "poverty", "median").tolist() == [0, 0, 1, 1]
+        assert heterogeneity.group_var(pd.Series([0.0, 1.0, 1.0]), "rural", "median").tolist() == [0, 1, 1]
+        zs = heterogeneity.group_var(z, "poverty", "zscore")
+        assert abs(zs.mean()) < 1e-12 and abs(zs.std() - 1) < 1e-12
+
+    def test_trait_helpers(self):
+        """Nearest-college distance is great-circle km; the trait year is the newest one ending by the
+        reference class (else the oldest); NYC schools match CRDC's NYC DOE rows on the school part."""
+        km = heterogeneity.nearest_km(pd.DataFrame({"lat": [0.0], "lon": [0.0]}),
+                                      pd.DataFrame({"lat": [0.0, 10.0], "lon": [1.0, 0.0]}))
+        assert abs(km[0] - 111.19) < 0.1                  # 1 degree of longitude at the equator
+        assert heterogeneity.pick_year([2016, 2018, 2021], 2020) == 2018
+        assert heterogeneity.pick_year([2016, 2018], 2015) == 2016
+        crdc = pd.DataFrame({"nces_id": ["362058001234", "010000100001"], "el_share": [0.2, 0.0]})
+        ids = pd.DataFrame({"school_id": [1, 2], "nces_id": ["360007601234", "010000100001"]})
+        got = ids.merge(heterogeneity.crdc_for(crdc, ids), on="nces_id", how="left")
+        assert got["el_share"].tolist() == [0.2, 0.0]
+
+    def test_triple_diff_recovers_theta(self):
+        """On simulated data with a known effect of 0.1 in low-Z and 0.3 in high-Z schools, plus a
+        separate high-Z trend, the triple difference recovers b = 0.1 and theta = 0.2."""
+        rng = np.random.default_rng(0)
+        n, classes = 200, [2019, 2020, 2021, 2022]
+        d = pd.DataFrame([(i, c) for i in range(n) for c in classes], columns=["school_id", "class_year"])
+        d["dose"] = d["school_id"].map(dict(enumerate(rng.uniform(0, 0.6, n))))
+        d["z"] = (d["school_id"] % 2).astype(float)
+        d["post"] = d["class_year"] == 2022
+        d["x"] = rng.normal(size=len(d))
+        d["weight"] = 1.0
+        d["y"] = (0.5 + 0.01 * d["school_id"] % 7 + 0.03 * d["z"] * (d["class_year"] - 2019)
+                  + d["dose"] * d["post"] * (0.1 + 0.2 * d["z"]) + rng.normal(0, 0.01, len(d)))
+        r = heterogeneity.triple_diff(d, ["x"], "y", "z")
+        assert abs(r["beta"] - 0.1) < 0.02 and abs(r["theta"] - 0.2) < 0.02
+
+    @needs(HET, "15_heterogeneity.py")
+    def test_outputs(self):
+        """Common-window samples: each state x outcome x dimension x version once; median groups are
+        roughly halves (binary traits excepted); beta_high = beta + theta; pooled cells cover every input cell."""
+        h = pd.read_csv(HET)
+        assert not h.duplicated(["state", "outcome", "dimension", "version"]).any()
+        m = h.query("version == 'median'")
+        assert np.allclose(m["beta_high"], m["beta"] + m["theta"])
+        cont = m[~m["dimension"].isin(heterogeneity.BINARY)]   # binary traits (rural, charter) are not split at the median
+        share = cont["n_high"] / cont["n_schools"]
+        assert share.between(0.4, 0.6).all()
+        assert (h["theta_se"] > 0).all() and set(h["outcome"]) <= {"fcr", "enroll"}
+        fs_main = pd.read_csv(OUTPUT / "tables" / "first_stage_by_state.csv").query("spec == 'common_window'")
+        n = h.query("outcome == 'fcr' and dimension == 'poverty' and version == 'median'").set_index("state")["n_schools"]
+        assert (n <= fs_main.set_index("state")["n_schools"].reindex(n.index)).all()
+        pooled = OUTPUT / "tables" / "pooling_heterogeneity.csv"
+        if pooled.exists():
+            p = pd.read_csv(pooled)
+            assert set(zip(p["outcome"], p["dimension"], p["version"])) == set(zip(h["outcome"], h["dimension"], h["version"]))
+            assert (p.query("parameter == 'sigma_beta'")["q025"] >= 0).all()
+            assert set(p["model"]) == {"no_covariate", "covariate", "alt_app"}
+        traits = pd.read_parquet(heterogeneity.TRAITS_OUT)
+        assert not traits.duplicated(["state", "school_id"]).any()
+        assert (traits["crdc_year"] <= traits.groupby("state")["crdc_year"].transform("max")).all()
+
+
+# ---- 18_pool_graduation.R ------------------------------------------------------------------
+
+
+@needs(OUTPUT / "tables" / "pooling_graduation_hyper.csv", "18_pool_graduation.R")
+def test_pool_graduation_matches_inputs():
+    """The graduation pooling uses every state in graduation_by_state.csv once, with its estimate and
+    SE unchanged; every pooled effect lies between the state's own estimate and the center."""
+    g = pd.read_csv(OUTPUT / "tables" / "graduation_by_state.csv").query("spec == 'common_window'").set_index("state")
+    st = pd.read_csv(OUTPUT / "tables" / "pooling_graduation_states.csv").query("model == 'no_covariate'").set_index("state")
+    assert set(st.index) == set(g.index)
+    assert np.allclose(st["beta"], g.loc[st.index, "beta"]) and np.allclose(st["se"], g.loc[st.index, "se"])
+    lo, hi = np.minimum(st["beta"], st["center_mean"]), np.maximum(st["beta"], st["center_mean"])
+    assert st["beta_k_mean"].between(lo - 0.005, hi + 0.005).all()
+    h = pd.read_csv(OUTPUT / "tables" / "pooling_graduation_hyper.csv")
+    assert (h["n_states"] == len(g)).all() and set(h["input_spec"]) == {"common_window", "main"}
+
+
+# ---- 17_graduation.py -----------------------------------------------------------------------
+
+GRAD_RATES = DERIVED / "graduation_rates.parquet"
+
+
+@needs(GRAD_RATES, "17_graduation.py")
+class TestGraduation:
+    def test_rates(self):
+        """One row per state x class x code, rates in [0, 100], almost all linked to CCD, and
+        every state with a reader present (Oklahoma has no school ACGR)."""
+        r = pd.read_parquet(GRAD_RATES)
+        assert not r.duplicated(["state", "class_year", "code"]).any()
+        assert r["grad_rate"].dropna().between(0, 100).all()
+        assert set(r["state"]) == set(state_files.GRAD_READERS) and "OK" not in set(r["state"])
+        assert r["school_id"].notna().mean() > 0.99
+
+    def test_federal_definition(self):
+        """Each state's rate agrees with EDFacts (federal ACGR) for the same school and class:
+        at least 75% of exact rates inside the EDFacts range, correlation above 0.6."""
+        c = pd.read_csv(OUTPUT / "tables" / "graduation_edfacts_check.csv")
+        assert set(c["state"]) == set(state_files.GRAD_READERS)
+        assert (c["share_inside_range"] >= 0.75).all() and (c["corr_with_midpoint"] > 0.6).all()
+
+    def test_estimates_leave_denominator_alone(self):
+        """Both specs per state; the graduate counts used for the FAFSA denominator are not
+        read from the graduation files (step 7's state_outcomes has no gradrate column)."""
+        e = pd.read_csv(OUTPUT / "tables" / "graduation_by_state.csv")
+        assert set(e["spec"]) == {"common_window", "main"} and (e["se"] > 0).all()
+        assert "gradrate" not in pd.read_parquet(DERIVED / "state_outcomes.parquet").columns
+

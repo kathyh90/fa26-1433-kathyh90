@@ -6,7 +6,7 @@ Run every script from the repository root with `uv run --locked python code/<scr
 
 | Step | Script | Reads | Writes | What it does |
 |---|---|---|---|---|
-| 0 | `00_download_raw_data.py [GROUPS]` | `sources.py` | `data/raw/`, `data/raw/download_manifest.csv`, `output/tables/state_data_sources.csv` | Downloads the raw files, records their URLs and hashes, and writes the source catalog (state x measure, publisher, coverage, status). Not part of `run.sh`. `--check` re-checks files on disk (and manual exports' hashes); `--prune` drops manifest rows for files deleted by hand. |
+| 0 | `00_download_raw_data.py [GROUPS]` | `sources.py` | `data/raw/`, `data/raw/download_manifest.csv`, `output/tables/state_data_sources.csv` | Downloads the raw files, records their URLs and hashes, and writes the source catalog (state x measure, publisher, coverage, status). `run.sh` runs it with `--catalog`, which only rewrites the source catalog (no downloads). `--check` re-checks files on disk (and manual exports' hashes); `--prune` drops manifest rows for files deleted by hand. |
 | 1 | `01_clean_fsa.py` | FSA FAFSA completion archives | `data/derived/fsa_fafsa_hs.parquet` | One row per FSA record × class (2015–2026, all states). "<5" cells are missing with `*_lt5` flags. |
 | 2 | `02_link_fsa_codes.py` | step 1, CCD and PSS directories | `fsa_school_codes.parquet` | Links pre-2021 FSA records (no school code) to NCES/PSS codes in tiers: exact, normalized, name only, year check, CCD/PSS exact/prefix/fuzzy, other year. |
 | 3 | `03_build_fsa_school_panel.py` | steps 1–2, CCD directories | `fsa_school_panel.parquet` | Sums duplicate listings, gives each school a stable `school_id` across NCES ID changes, keeps the 15 study states. |
@@ -14,11 +14,12 @@ Run every script from the repository root with `uv run --locked python code/<scr
 | 5 | `05_build_analysis_panel.py` | steps 3–4, `data/policy/state_mandates.csv`, `data/policy/co_grantee_schools.csv` | `policy_timing.parquet`, `analysis_panel.parquet`, `output/tables/sample_screens_by_state.csv` | First derives each state's policy timing: first covered class, reference class (e = −1), the two dose classes, post classes, and COVID / 2024 / preliminary flags. Then builds the public-school panel: completion rate (`fcr` = completions / grade-12 enrollment, capped at 1), dose, weight, controls, and the `f_*` screen flags. No rows are dropped. |
 | 6 | `06_first_stage.py` | step 5 | `output/tables/first_stage_by_state.csv` | Estimates `fcr ~ dose×post + controls \| school + class` by state, weighted, clustered by school. Specs: `main`, `no_frl`, `deneault` (LA only). Colorado is excluded for now; Illinois's main spec has no FRL control. |
 
-## Review (not part of `run.sh`)
+## Review (run by `run.sh` after step 7)
 
 | Script | Reads | Writes | What it does |
 |---|---|---|---|
-| `state_files.py [STATES]` | state files in `data/raw/`, `ccd_school_panel.parquet`, `analysis_panel.parquet` | `output/tables/state_file_review.csv` | Content review before cleaning: one reader per state source turns the raw files into school rows; reports per class how many rows link to CCD by the state's school code and how many panel schools are covered. Findings are in `docs/source-notes.md`. |
+| `state_files.py [STATES]` | state files in `data/raw/`, `ccd_school_panel.parquet`, `analysis_panel.parquet` | `output/tables/state_file_review.csv` | Content review before cleaning: one reader per state source turns the raw files into school rows; reports per class how many rows link to CCD by the state's school code and how many panel schools are covered. Findings are in `docs/source-notes.md`. `run.sh` runs it for all states; with `STATES` it prints only and writes nothing. |
+| `explore/graduation_coverage.py` | state graduation files, EDFacts | `output/tables/graduation_coverage.csv` | Which sources have school 4-year graduation rates per state and class (run by `run.sh` before step 17). |
 
 Columns of `state_file_review.csv` (one row per state × source × class):
 
