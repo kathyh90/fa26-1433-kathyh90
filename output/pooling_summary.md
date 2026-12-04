@@ -278,11 +278,31 @@ The average effect is small and its interval includes 0 (P($\mu$ > 0) = 0.86): a
 
 6 of 10 states fail the graduation pre-trend test (p < 0.05: IN, NJ, CA, TX, NY, AL), so part of the spread across states likely reflects pre-existing trends, not real differences in the mandate's effect.
 
-## 14. Computation
+## 14. State covariates, one at a time
+
+Each state trait $x_k$, chosen before seeing these results (DECISIONS 2026-11-30), is fit alone: $\beta_k \sim N(\mu + \delta x_k, \sigma_\beta^2)$, common window, main priors. The first row of each outcome is the model without a covariate. Traits from `state_mandates.csv`: no diploma consequence; an aid application for students who cannot file a FAFSA; a statutory or regulatory duty for districts to assist students; school or district staff can waive the requirement for a student (a good-faith attestation is not a waiver); and, for enrollment only, a state measure that counts in-state colleges only.
+
+| Outcome | Covariate | States with x = 1 | $\delta$ (difference where $x_k = 1$) | $\mu$ ($x_k = 0$ states) | $\sigma_\beta$ |
+|---|---|---|---|---|---|
+| FAFSA completion | none | - | - | 0.198 [0.146, 0.252] | 0.073 [0.037, 0.134] |
+| FAFSA completion | No diploma consequence | CA NY (2 of 11) | -0.077 [-0.190, 0.041] | 0.215 [0.160, 0.271] | 0.065 [0.025, 0.128] |
+| FAFSA completion | Alternative aid application | CA IL NJ NY TX (5 of 11) | -0.049 [-0.151, 0.060] | 0.223 [0.147, 0.298] | 0.072 [0.033, 0.140] |
+| FAFSA completion | Districts must assist | AL IL NH NY (4 of 11) | -0.059 [-0.159, 0.053] | 0.216 [0.155, 0.280] | 0.066 [0.024, 0.134] |
+| FAFSA completion | School or district staff can waive | CA IN NE NJ OK TX (6 of 11) | -0.006 [-0.124, 0.107] | 0.202 [0.119, 0.290] | 0.080 [0.039, 0.150] |
+| College-going | none | - | - | 0.053 [0.022, 0.085] | 0.036 [0.012, 0.075] |
+| College-going | No diploma consequence | CA (1 of 9) | 0.013 [-0.089, 0.111] | 0.051 [0.014, 0.092] | 0.041 [0.014, 0.090] |
+| College-going | Alternative aid application | CA IL NJ TX (4 of 9) | -0.018 [-0.088, 0.051] | 0.064 [0.012, 0.117] | 0.039 [0.014, 0.086] |
+| College-going | Districts must assist | AL IL NH (3 of 9) | -0.009 [-0.082, 0.070] | 0.056 [0.015, 0.098] | 0.039 [0.013, 0.085] |
+| College-going | School or district staff can waive | CA IN NE NJ TX (5 of 9) | -0.004 [-0.079, 0.064] | 0.056 [0.001, 0.115] | 0.040 [0.014, 0.089] |
+| College-going | In-state colleges only (enrollment measure) | AL TX (2 of 9) | 0.031 [-0.048, 0.099] | 0.046 [0.011, 0.084] | 0.033 [0.007, 0.079] |
+
+$\delta$ is a cross-state association, not the causal effect of the trait: states chose their policies and differ in other ways, traits overlap (California and New York share no diploma consequence and an alternative application), and with 9-11 states a few intervals excluding 0 would be expected by chance across these models. Traits are not fit jointly, because with this few states their separate effects would mostly reflect the priors. All estimates inherit the open pre-trend problem (section 16).
+
+## 15. Computation
 
 `code/12_aggregation.R` computes the posterior exactly in base R: $\sigma_\beta$ is drawn from its marginal posterior on a 5,000-point grid, then $\mu$, $\delta$ and $\beta_k$ from their normal conditionals (Gelman et al. 2013, ch. 5). This works because the model has a single variance parameter. A model with several (for example, pooling FAFSA completion and enrollment jointly) would need MCMC through baggr or Stan.
 
-## 15. Caveats
+## 16. Caveats
 
 - The state estimates inherit the open pre-trend problem in the event studies (DECISIONS 2026-11-11). The dose classes make up two-thirds of the common window's baseline, so the mechanical dip likely raises every state's estimate and the pooled mean; the common window makes this bias the same across states, not zero.
 - The enrollment outcome is defined differently across states (timing window, in-state only, data source), so $\sigma_\beta$ for enrollment mixes real heterogeneity with definition differences.

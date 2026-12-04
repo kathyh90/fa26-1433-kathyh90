@@ -37,7 +37,7 @@ OUT = TABLES / "results_tables.html"
 POLICY = ROOT / "data" / "policy" / "state_mandates.csv"
 # Table 9 waiver tiers, strictest first (assigned by waiver_tier from the `waiver_by` text).
 WAIVER_TIERS = ["Family or adult student only", "Superintendent (district or state)", "School or district staff",
-                "Set by the district", "No student requirement"]
+                "Set by the district", "No diploma consequence", "No student requirement"]
 # Table 9 labels for state_mandates.csv `lea_support` (district duty to help students file).
 LEA_SUPPORT = {"assist": "Must assist students", "information": "Must provide information",
                "forms_only": "Opt-out forms only", "grant_funded": "Grant-funded support (grantees)",
@@ -271,19 +271,24 @@ def first_class_table():
                        "Schools"], rows)
 
 
-def waiver_tier(waiver_by):
-    """Who besides the student's family can excuse a student from the requirement, from the
-    `waiver_by` text: school or district staff (counselor, principal, teacher, designee; California's LEA
-    must exempt a pupil unable to complete; New Hampshire's principal attests a good-faith effort), a superintendent
-    (Alabama's district superintendent; Louisiana's state superintendent on an LEA petition),
-    or no one (family or adult student only). Colorado leaves the conditions to each district."""
+def waiver_tier(waiver_by, consequence="diploma_withheld"):
+    """Who besides the student's family can waive the requirement for a student, from the `waiver_by` text
+    and `graduation_consequence`: school or district staff (counselor, principal, teacher, designee;
+    California's LEA files the opt-out form for a pupil it exempts), a superintendent (Alabama's district
+    superintendent; Louisiana's state superintendent on an LEA petition), or no one (family or adult student
+    only). A principal's good-faith attestation (IL, NH) awards the diploma without a waiver, so it is not one;
+    other states that do not withhold the diploma (NY, PA) are 'No diploma consequence' (DECISIONS 2026-11-30).
+    Colorado leaves the conditions to each district."""
     w = str(waiver_by).lower()
     if w in ("n/a", "nan", ""):
         return "No student requirement"
     if "local education provider" in w:
         return "Set by the district"
+    w = ";".join(p for p in w.split(";") if "good-faith" not in p)   # drop the good-faith attestation clause
     if any(k in w for k in ("counselor", "principal", "teacher", "designee", "exempt")):
         return "School or district staff"
+    if consequence == "none":
+        return "No diploma consequence"
     return "Superintendent (district or state)" if "superintendent" in w else "Family or adult student only"
 
 
@@ -291,7 +296,8 @@ def waiver_table():
     """Table 9: every mandate state's design, waiver tier and district support duty, in adoption order
     (STUDY_STATES), with the headline beta and e = 0 coefficient where estimated."""
     pol = pd.read_csv(POLICY)
-    pol["tier"] = pd.Categorical(pol["waiver_by"].map(waiver_tier), WAIVER_TIERS, ordered=True)
+    pol["tier"] = pd.Categorical([waiver_tier(w, c) for w, c in zip(pol["waiver_by"], pol["graduation_consequence"])],
+                                 WAIVER_TIERS, ordered=True)
     pol["order"] = pol["state"].map(STUDY_STATES.index)
     fs = pd.read_csv(TABLES / "first_stage_by_state.csv").query("spec == 'main'").set_index("state")
     es = event_coefs()
@@ -414,11 +420,13 @@ def main():
         "<h2>Table 9. Mandate design and waiver strictness, by state</h2>", waiver_table(),
         "<p class='note'>Notes: Policy fields from data/policy/state_mandates.csv (statute or regulation in its "
         "citation column). Waiver tier: who besides the student's family (parent, guardian, or an adult or "
-        "emancipated student) can excuse a student, from strictest to loosest: no one; a superintendent (Alabama: the district "
+        "emancipated student) can waive the requirement where the diploma is at stake, from strictest to loosest: no one; a superintendent (Alabama: the district "
         "superintendent; Louisiana: the state superintendent on an LEA's petition); or school or district staff (counselor, "
-        "principal, teacher, or designee; California's district must exempt a pupil unable to complete; New Hampshire's "
-        "principal can attest a good-faith effort to help, and the diploma is then awarded; conditions in 'Who can waive'); Colorado leaves waiver conditions to each district. California and New York put the requirement "
-        "on districts and do not withhold the diploma; Maryland has no student requirement. District support duty: what the mandate (or its rules) requires districts "
+        "principal, teacher, or designee; conditions in 'Who can waive'); Colorado leaves waiver conditions to each district. "
+        "Illinois's and New Hampshire's principal can attest a good-faith effort to help, and the diploma is then awarded; "
+        "this exception is not a waiver, so both are family-only. California does not withhold the diploma, but its district "
+        "must exempt a pupil unable to complete and file the opt-out form for them, so it is counted as school or district staff; "
+        "New York and Pennsylvania do not withhold the diploma and have no staff route; Maryland has no student requirement. District support duty: what the mandate (or its rules) requires districts "
         "or schools to do to help students file, from EdTrust (2025) state profiles (state_mandates.csv lea_support; "
         "page in lea_support_source): must assist students (help completing the form, outreach); must provide "
         "information only, or direct students to assistance; opt-out forms only; grant-funded support at grantee "

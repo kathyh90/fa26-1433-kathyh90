@@ -35,9 +35,9 @@ keeping schools with a count in each, and only schools in the baseline main
 first-stage sample, so the two differ only by the denominator (`grad_sample`). Its first stage on that sample, before
 requiring the outcome, is written to first_stage_grad_by_state.csv. States
 without graduate counts (Illinois) or without counts for the dose or post
-classes (New York, Oklahoma) are skipped; New Jersey (4-year cohort graduates
-from its graduation-rate files) has the first stage but no reduced form until
-its class-2025 outcome is released. graduate_denominator_check.csv
+classes (New York, Oklahoma) are skipped; New Jersey uses 4-year cohort graduates
+from its graduation-rate files (reduced form since its class-2025 outcome,
+DECISIONS 2026-11-28). graduate_denominator_check.csv
 compares the graduate count with CCD grade-12 enrollment by state and class, to
 check that each state's count is consistent over time. graduate_ratio_dose_test.csv
 asks whether the mandate changed graduation by dose: the main specification

@@ -25,6 +25,7 @@
 #   pooling_states.csv      each state's estimate, its posterior (shrunk) effect, and pooling metrics (both models)
 #   pooling_loo.csv         leave-one-state-out: predicted effect of the dropped state vs. its estimate
 #   pooling_forest.png      covariate model: state estimates, shrunk effects, and each diploma group's center
+#   pooling_covariates.csv  one-at-a-time covariate models (COVARIATES, main prior, common window): mu, delta, sigma_beta
 #
 # Run from the repository root:  Rscript code/12_aggregation.R
 
@@ -81,6 +82,36 @@ policy_covariate <- function() {
   # x_k = 1 when the mandate does not withhold the diploma (CA, NY: LEA requirement; PA).
   m <- read.csv(POLICY)
   data.frame(state = m$state, no_diploma = as.integer(m$graduation_consequence == "none"))
+}
+
+# One-at-a-time covariates (DECISIONS 2026-11-30) and the outcomes each is fit for.
+COVARIATES <- list(no_diploma   = c("fafsa_completion", "college_enrollment"),
+                   alt_app      = c("fafsa_completion", "college_enrollment"),
+                   lea_assist   = c("fafsa_completion", "college_enrollment"),
+                   staff_waiver = c("fafsa_completion", "college_enrollment"),
+                   instate_only = "college_enrollment")
+# Enrollment windows that count in-state colleges only (codebook `window`).
+INSTATE_WINDOWS <- c("al_fall_public_instate", "tx_fall_texas", "ok_year_after_instate")
+
+staff_waives <- function(waiver_by) {
+  # Same rule as 10_export_tables.waiver_tier's 'School or district staff' tier: school or district staff can
+  # waive (counselor, principal, teacher, designee; an LEA exemption); a good-faith attestation is not a waiver.
+  sapply(tolower(waiver_by), function(w) {
+    parts <- strsplit(w, ";", fixed = TRUE)[[1]]
+    w <- paste(parts[!grepl("good-faith", parts, fixed = TRUE)], collapse = ";")
+    !grepl("local education provider", w, fixed = TRUE) && grepl("counselor|principal|teacher|designee|exempt", w)
+  }, USE.NAMES = FALSE)
+}
+
+state_covariates <- function() {
+  # State traits from state_mandates.csv, each 0/1: no_diploma; alt_app (own aid application for students who
+  # cannot file a FAFSA, not a citizens-only one); lea_assist (districts must assist students to file);
+  # staff_waiver (school or district staff can waive; staff_waives).
+  m <- read.csv(POLICY)
+  data.frame(state = m$state, no_diploma = as.integer(m$graduation_consequence == "none"),
+             alt_app = as.integer(!grepl("^none", m$alternative_application) & !grepl("citizens", m$alternative_application)),
+             lea_assist = as.integer(m$lea_support == "assist"),
+             staff_waiver = as.integer(staff_waives(m$waiver_by)))
 }
 
 # ---- Model ---------------------------------------------------------------------------------
@@ -208,6 +239,37 @@ loo_rows <- function(est) {
   do.call(rbind, out)
 }
 
+covariate_rows <- function(est) {
+  # One-at-a-time covariate models (main prior): per outcome, the no-covariate fit and one fit per covariate
+  # in COVARIATES, each alone with the intercept: beta_k ~ N(mu + delta * x_k, sigma_beta^2).
+  # delta is a cross-state association, not a causal effect of the trait. Skipped when x_k does not vary.
+  rf <- read.csv(file.path(OUTPUT, "tables", "reduced_form_by_state.csv"))
+  win <- unique(rf[rf$spec == attr(est, "spec"), c("state", "window")])
+  d_all <- merge(merge(est[c("state", "outcome", "beta", "se")], state_covariates(), by = "state"),
+                 win, by = "state", all.x = TRUE)
+  stopifnot(nrow(d_all) == nrow(est))
+  d_all$instate_only <- as.integer(d_all$window %in% INSTATE_WINDOWS)
+  out <- list()
+  for (o in unique(d_all$outcome)) {
+    d <- d_all[d_all$outcome == o, ]
+    for (x in c("none", names(COVARIATES)[sapply(COVARIATES, function(v) o %in% v)])) {
+      if (x != "none" && length(unique(d[[x]])) < 2) next
+      X <- if (x == "none") matrix(1, nrow(d)) else cbind(1, d[[x]])
+      fit <- fit_pool(d$beta, d$se, X, prior_sets(OUTCOME_SCALE[[o]])[[MAIN_PRIOR]])
+      par <- list(mu = fit$b[, 1], sigma_beta = fit$sigma_beta)
+      if (x != "none") par$delta <- fit$b[, 2]
+      omega <- d$se^2 / (mean(fit$sigma_beta^2) + d$se^2)
+      for (nm in names(par))
+        out[[length(out) + 1]] <- data.frame(
+          input_spec = attr(est, "spec"), outcome = o, covariate = x, n_states = nrow(d),
+          n_x1 = if (x == "none") NA else sum(d[[x]]),
+          states_x1 = if (x == "none") "" else paste(sort(d$state[d[[x]] == 1]), collapse = " "),
+          parameter = nm, t(summarise(par[[nm]])), omega_bar = mean(omega), lambda_gp = gelman_pardoe(fit, X))
+    }
+  }
+  do.call(rbind, out)
+}
+
 GROUP_COL   <- c("#2a78d6", "#eb6834")   # diploma withheld (x = 0), no diploma (x = 1); categorical slots 1-2
 GROUP_LABEL <- c("Diploma withheld", "No diploma")
 OUTCOME_LABEL <- c(fafsa_completion = "FAFSA completion", college_enrollment = "College-going")
@@ -258,7 +320,13 @@ if (sys.nframe() == 0L) {
   write.csv(loo,    file.path(OUTPUT, "tables", "pooling_loo.csv"),    row.names = FALSE)
   forest_plot(states, file.path(OUTPUT, "figures", "pooling_forest.png"))
 
-  main <- hyper[hyper$model == "no_covariate" & hyper$prior == MAIN_PRIOR & hyper$parameter %in% c("mu", "sigma_beta"), ]
+  set.seed(20261130)   # own seed, so adding covariates never changes the outputs above
+  covs <- covariate_rows(est)
+  write.csv(covs, file.path(OUTPUT, "tables", "pooling_covariates.csv"), row.names = FALSE)
+
+  main <-hyper[hyper$model == "no_covariate" & hyper$prior == MAIN_PRIOR & hyper$parameter %in% c("mu", "sigma_beta"), ]
   print(main[, c("input_spec", "outcome", "n_states", "parameter", "mean", "q025", "q975")], row.names = FALSE, digits = 3)
   print(unique(states[, c("outcome", "model", "omega_bar", "lambda_gp")]), row.names = FALSE, digits = 3)
+  print(covs[covs$parameter %in% c("delta", "sigma_beta"),
+             c("outcome", "covariate", "n_x1", "parameter", "mean", "q025", "q975")], row.names = FALSE, digits = 3)
 }

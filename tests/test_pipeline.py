@@ -1134,10 +1134,15 @@ class TestExportTables:
             assert len(tables[key]) == h["dimension"].nunique()
 
     def test_waiver_tier(self):
-        """Staff (or a district exemption) beats superintendent; family-only, district-set and no-requirement texts map to their tiers."""
+        """Staff beats superintendent; a good-faith attestation is not a waiver; no-diploma states, family-only,
+        district-set and no-requirement texts map to their tiers."""
         t = export_tables.waiver_tier
         assert t("parent; student 18+; school counselor for good cause") == "School or district staff"
-        assert t("parent or guardian; LEA must exempt a pupil unable to complete") == "School or district staff"
+        assert t("parent or guardian; principal or designee; student 19+") == "School or district staff"
+        assert t("parent; student; principal may attest the district made a good-faith effort to assist") \
+            == "Family or adult student only"
+        assert t("parent or guardian; LEA must exempt a pupil unable to complete", "none") == "School or district staff"
+        assert t("parent or guardian; student 18+", "none") == "No diploma consequence"
         assert t("parent; emancipated or adult student; superintendent may waive") == "Superintendent (district or state)"
         assert t("parent or guardian; student 18+") == "Family or adult student only"
         assert t("conditions set by the local education provider") == "Set by the district"
@@ -1269,6 +1274,31 @@ class TestAggregation:
         assert (h["parameter"].isin(["predict_CT", "predict_PA"])).sum() == 2 * n_models
         loo, p = pd.read_csv(OUTPUT / "tables" / "pooling_loo.csv"), pd.read_csv(POOL_STATES).query("model == 'no_covariate'")
         assert sorted(zip(loo["outcome"], loo["dropped"])) == sorted(zip(p["outcome"], p["state"]))
+
+    def test_one_at_a_time_covariates(self):
+        """pooling_covariates.csv: each covariate's x = 1 states follow state_mandates.csv (staff_waiver = Table 9's
+        staff tier) among the pooled states; 'none' matches the main no-covariate fit; instate_only is enrollment only."""
+        c = pd.read_csv(OUTPUT / "tables" / "pooling_covariates.csv")
+        pol = pd.read_csv(export_tables.POLICY).set_index("state")
+        tier = pd.Series([export_tables.waiver_tier(w, g) for w, g in zip(pol["waiver_by"], pol["graduation_consequence"])],
+                         index=pol.index)
+        alt = pol["alternative_application"]
+        rule = {"no_diploma": pol["graduation_consequence"] == "none",
+                "alt_app": ~alt.str.startswith("none") & ~alt.str.contains("citizens"),
+                "lea_assist": pol["lea_support"] == "assist", "staff_waiver": tier == "School or district staff"}
+        pooled = pd.read_csv(POOL_STATES).query("model == 'no_covariate'").groupby("outcome")["state"].apply(set)
+        h = pd.read_csv(OUTPUT / "tables" / "pooling_hyper.csv").query(
+            "input_spec == 'common_window' and model == 'no_covariate' and prior == 'main' and parameter == 'mu'")
+        assert set(c.query("covariate == 'instate_only'")["outcome"]) == {"college_enrollment"}
+        assert set(c.query("covariate == 'instate_only'")["states_x1"]) == {"AL TX"}
+        for (o, x), d in c.groupby(["outcome", "covariate"]):
+            assert d["n_states"].iloc[0] == len(pooled[o])
+            assert ("delta" in set(d["parameter"])) == (x != "none")
+            assert ((d["q025"] <= d["mean"]) & (d["mean"] <= d["q975"])).all()
+            if x == "none":   # same model as the main fit, separate draws
+                assert abs(d.query("parameter == 'mu'")["mean"].item() - h.query("outcome == @o")["mean"].item()) < 0.005
+            elif x in rule:
+                assert set(d["states_x1"].iloc[0].split()) == set(rule[x][rule[x]].index) & pooled[o]
 
     @pytest.mark.skipif(not (OUTPUT / "tables" / "pooling_baggr_check.csv").exists(),
                         reason="run code/13_baggr_check.R first (needs baggr)")

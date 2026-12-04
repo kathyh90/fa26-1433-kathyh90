@@ -23,13 +23,7 @@ source(file.path(dirname(normalizePath(sub("^--file=", "", grep("^--file=", comm
 set.seed(20261119)
 
 het <- read.csv(file.path(OUTPUT, "tables", "heterogeneity_by_state.csv"))
-alt_app <- function() {
-  # 1 if the state has an aid application for students who cannot file a FAFSA (not a citizens-only one).
-  m <- read.csv(POLICY)
-  data.frame(state = m$state, alt_app = as.integer(!grepl("^none", m$alternative_application) &
-                                                     !grepl("citizens", m$alternative_application)))
-}
-het <- merge(merge(het, policy_covariate(), by = "state", all.x = TRUE), alt_app(), by = "state", all.x = TRUE)
+het <- merge(het, state_covariates()[c("state", "no_diploma", "alt_app")], by = "state", all.x = TRUE)   # step 12
 stopifnot(!anyNA(het$no_diploma), !anyNA(het$alt_app))
 MODELS <- c(no_covariate = "", covariate = "no_diploma", alt_app = "alt_app")   # model -> covariate column
 

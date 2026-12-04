@@ -228,6 +228,24 @@ baggr_lines <- function() {
                 "2026-11-01, so the main code does not depend on it."), sum(c$match), nrow(c), max(c$max_rhat))
 }
 
+cov_lines <- function() {
+  # One-at-a-time state covariates (12_aggregation.R covariate_rows): delta, mu and sigma_beta per outcome.
+  cv <- read.csv(file.path(TABLES, "pooling_covariates.csv"))
+  label <- c(none = "none", no_diploma = "No diploma consequence", alt_app = "Alternative aid application",
+             lea_assist = "Districts must assist", staff_waiver = "School or district staff can waive",
+             instate_only = "In-state colleges only (enrollment measure)")
+  g <- function(o, x, p) { r <- cv[cv$outcome == o & cv$covariate == x & cv$parameter == p, ]; if (nrow(r)) ci(r) else "-" }
+  tab <- unique(cv[, c("outcome", "covariate", "n_states", "n_x1", "states_x1")])
+  out <- data.frame(Outcome = OUTCOMES[tab$outcome], Covariate = label[tab$covariate],
+                    `States with x = 1` = ifelse(tab$covariate == "none", "-", sprintf("%s (%d of %d)", tab$states_x1, tab$n_x1, tab$n_states)),
+                    delta = mapply(g, tab$outcome, tab$covariate, "delta"), mu = mapply(g, tab$outcome, tab$covariate, "mu"),
+                    sigma = mapply(g, tab$outcome, tab$covariate, "sigma_beta"), check.names = FALSE)
+  names(out)[4:6] <- c(r"---($\delta$ (difference where $x_k = 1$))---", r"---($\mu$ ($x_k = 0$ states))---", r"---($\sigma_\beta$)---")
+  c(r"---(Each state trait $x_k$, chosen before seeing these results (DECISIONS 2026-11-30), is fit alone: $\beta_k \sim N(\mu + \delta x_k, \sigma_\beta^2)$, common window, main priors. The first row of each outcome is the model without a covariate. Traits from `state_mandates.csv`: no diploma consequence; an aid application for students who cannot file a FAFSA; a statutory or regulatory duty for districts to assist students; school or district staff can waive the requirement for a student (a good-faith attestation is not a waiver); and, for enrollment only, a state measure that counts in-state colleges only.)---",
+    "", md_table(out), "",
+    r"---($\delta$ is a cross-state association, not the causal effect of the trait: states chose their policies and differ in other ways, traits overlap (California and New York share no diploma consequence and an alternative application), and with 9-11 states a few intervals excluding 0 would be expected by chance across these models. Traits are not fit jointly, because with this few states their separate effects would mostly reflect the priors. All estimates inherit the open pre-trend problem (section 16).)---")
+}
+
 covariate_line <- function() {
   # How lambda_beta changes once the diploma indicator explains part of the spread.
   up <- sapply(names(OUTCOMES), function(o) metric(o, "covariate", "lambda_gp") > metric(o, "no_covariate", "lambda_gp"))
@@ -386,11 +404,15 @@ het_lines(),
 "",
 grad_lines(),
 "",
-"## 14. Computation",
+"## 14. State covariates, one at a time",
+"",
+cov_lines(),
+"",
+"## 15. Computation",
 "",
 r"---(`code/12_aggregation.R` computes the posterior exactly in base R: $\sigma_\beta$ is drawn from its marginal posterior on a 5,000-point grid, then $\mu$, $\delta$ and $\beta_k$ from their normal conditionals (Gelman et al. 2013, ch. 5). This works because the model has a single variance parameter. A model with several (for example, pooling FAFSA completion and enrollment jointly) would need MCMC through baggr or Stan.)---",
 "",
-"## 15. Caveats",
+"## 16. Caveats",
 "",
 "- The state estimates inherit the open pre-trend problem in the event studies (DECISIONS 2026-11-11). The dose classes make up two-thirds of the common window's baseline, so the mechanical dip likely raises every state's estimate and the pooled mean; the common window makes this bias the same across states, not zero.",
 r"---(- The enrollment outcome is defined differently across states (timing window, in-state only, data source), so $\sigma_\beta$ for enrollment mixes real heterogeneity with definition differences.)---",

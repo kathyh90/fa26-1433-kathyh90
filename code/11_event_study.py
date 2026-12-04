@@ -42,6 +42,8 @@ Pre-trend tests (school-clustered Wald F, df = (q, clusters - 1)):
 Writes output/tables/event_study_by_state.csv (one row per state, outcome, and
 class), output/tables/event_study_pretrends.csv (one row per state, outcome, and
 test), output/figures/event_study_{fcr,enroll}.png (main and grad_denom overlaid),
+output/figures/event_study_{fcr,enroll}_main.png (main alone), output/figures/event_study_la_in.png
+(Louisiana and Indiana, main, both outcomes),
 and output/figures/event_study_{fcr,enroll}_clean_dose.png (clean_dose alone,
 with its dose classes shaded, in the states where it runs).
 
@@ -140,6 +142,50 @@ def event_study(d, controls, y, dose_e=DOSE_E):
     return coefs.assign(**meta), pd.DataFrame(tests).assign(**meta)
 
 
+def draw_panel(ax, c, specs, baseline, extra_e, title):
+    """One event-study panel: beta_k with 95% CIs by event time for each spec in c (one state x outcome).
+    Grey band: the baseline dose classes (if baseline); green bands: event times in extra_e."""
+    ax.set_facecolor(COLOR["surface"])
+    ax.axhline(0, color=COLOR["muted"], lw=0.8)
+    ax.axvline(-0.5, color=COLOR["muted"], lw=0.8, ls=":")
+    if baseline:
+        ax.axvspan(-3.5, -1.5, color=COLOR["grid"], lw=0)   # baseline dose classes
+    for k in extra_e:
+        ax.axvspan(k - 0.5, k + 0.5, color=SPECS["clean_dose"][1], alpha=0.15, lw=0)
+    for i, spec in enumerate(specs):
+        label, color = SPECS[spec]
+        cs = c[c["spec"] == spec]
+        x = cs["e"] + (i - (len(specs) - 1) / 2) * 0.22   # side by side so the CIs don't overlap
+        ax.vlines(x, cs["ci_lo"], cs["ci_hi"], color=color, lw=2)
+        ax.plot(x, cs["beta"], "o-", color=color, lw=2, ms=5, mec=COLOR["surface"], mew=1.5, label=label)
+    ax.set_title(title, fontsize=10, color=COLOR["text"], loc="left")
+    ax.tick_params(labelsize=8, colors=COLOR["muted"])
+    for side in ["top", "right"]:
+        ax.spines[side].set_visible(False)
+    for side in ["left", "bottom"]:
+        ax.spines[side].set_color(COLOR["grid"])
+
+
+def plot_states(coef, states, spec="main", name="la_in"):
+    """One figure for a few states: rows = states, columns = outcomes, one spec (default: CCD grade-12
+    denominator). Grey band: dose classes. Writes output/figures/event_study_{name}.png."""
+    fig, axes = plt.subplots(len(states), len(OUTCOMES), figsize=(4.6 * len(OUTCOMES), 2.9 * len(states)),
+                             squeeze=False, facecolor=COLOR["surface"])
+    for row, st in zip(axes, states):
+        for ax, y in zip(row, OUTCOMES):
+            c = coef[(coef["state"] == st) & (coef["outcome"] == y) & (coef["spec"] == spec)]
+            draw_panel(ax, c, [spec], True, set(), f"{st}: {OUTCOMES[y]}")
+            ax.set_ylabel("Coefficient on dose x class", fontsize=8, color=COLOR["muted"])
+    fig.supxlabel("Event time (e = 0: first covered class; e = -1 omitted)", fontsize=9, color=COLOR["text"])
+    fig.suptitle(f"Event study, {SPECS[spec][0].lower()} (95% CI; grey: dose classes)", fontsize=11,
+                 color=COLOR["text"], x=0.01, ha="left")
+    fig.tight_layout()
+    path = FIGURES / f"event_study_{name}.png"
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return path
+
+
 def plot(coef, y, specs, suffix="", extra_dose=None):
     """Small multiples, one panel per state: beta_k with 95% CIs by event time for
     the given specs (states with any of them). Grey band: the baseline dose classes
@@ -152,26 +198,8 @@ def plot(coef, y, specs, suffix="", extra_dose=None):
     nrow = -(-len(states) // ncol)
     fig, axes = plt.subplots(nrow, ncol, figsize=(3.2 * ncol, 2.6 * nrow), squeeze=False, facecolor=COLOR["surface"])
     for ax, st in zip(axes.flat, states):
-        c = coef[(coef["outcome"] == y) & (coef["state"] == st)]
-        ax.set_facecolor(COLOR["surface"])
-        ax.axhline(0, color=COLOR["muted"], lw=0.8)
-        ax.axvline(-0.5, color=COLOR["muted"], lw=0.8, ls=":")
-        if baseline:
-            ax.axvspan(-3.5, -1.5, color=COLOR["grid"], lw=0)   # baseline dose classes
-        for k in (extra_dose or {}).get(st, set()):
-            ax.axvspan(k - 0.5, k + 0.5, color=SPECS["clean_dose"][1], alpha=0.15, lw=0)
-        for i, spec in enumerate(specs):
-            label, color = SPECS[spec]
-            cs = c[c["spec"] == spec]
-            x = cs["e"] + (i - (len(specs) - 1) / 2) * 0.22   # side by side so the CIs don't overlap
-            ax.vlines(x, cs["ci_lo"], cs["ci_hi"], color=color, lw=2)
-            ax.plot(x, cs["beta"], "o-", color=color, lw=2, ms=5, mec=COLOR["surface"], mew=1.5, label=label)
-        ax.set_title(st, fontsize=10, color=COLOR["text"], loc="left")
-        ax.tick_params(labelsize=8, colors=COLOR["muted"])
-        for side in ["top", "right"]:
-            ax.spines[side].set_visible(False)
-        for side in ["left", "bottom"]:
-            ax.spines[side].set_color(COLOR["grid"])
+        draw_panel(ax, coef[(coef["outcome"] == y) & (coef["state"] == st)], specs, baseline,
+                   (extra_dose or {}).get(st, set()), st)
     for ax in axes.flat[len(states):]:
         ax.set_visible(False)
     legend = {}   # every spec drawn in any panel (clean_dose is not in every state)
@@ -238,6 +266,8 @@ def main():
     # two figures per outcome: the two denominators, and the clean dose alone
     # (grade-12 denominator; states where it moves the dose classes)
     paths = [plot(coef, y, ["main", "grad_denom"]) for y in OUTCOMES]
+    paths += [plot(coef, y, ["main"], "_main") for y in OUTCOMES]   # grade-12 denominator alone
+    paths.append(plot_states(coef, ["LA", "IN"]))                    # Louisiana and Indiana, both outcomes
     clean_states = set(coef.loc[coef["spec"] == "clean_dose", "state"])
     paths += [plot(coef[coef["state"].isin(clean_states)], y, ["clean_dose"], "_clean_dose", clean_e)
               for y in OUTCOMES]
