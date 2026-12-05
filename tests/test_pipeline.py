@@ -1240,7 +1240,7 @@ class TestAggregation:
     def test_shrinkage_toward_pooled_mean(self):
         """Pooled mu lies within the range of state estimates (no covariate; there center_mean = mu),
         sigma_beta >= 0, and in both models each state's pooled effect lies between its own
-        estimate and its center mu + delta * x_k (up to simulation noise)."""
+        estimate and its center mu + (Z_k - Zbar)'delta (up to simulation noise)."""
         h = pd.read_csv(OUTPUT / "tables" / "pooling_hyper.csv").query(
             "input_spec == 'common_window' and model == 'no_covariate' and prior == 'main'")
         p = pd.read_csv(POOL_STATES)
@@ -1252,9 +1252,10 @@ class TestAggregation:
             assert d["center_mean"].nunique() == 1 and abs(d["center_mean"].iloc[0] - mu) < 0.005
         lo, hi = p[["beta", "center_mean"]].min(axis=1), p[["beta", "center_mean"]].max(axis=1)
         assert ((p["beta_k_mean"] >= lo - 0.005) & (p["beta_k_mean"] <= hi + 0.005)).all()
-        # each center's 95% interval contains its mean and is shared by states in the same diploma group
+        # each center's 95% interval contains its mean and is shared by states with identical traits
         assert ((p["center_q025"] <= p["center_mean"]) & (p["center_mean"] <= p["center_q975"])).all()
-        assert (p.groupby(["outcome", "model", "no_diploma"])["center_q025"].nunique() == 1).all()
+        traits = ["no_diploma", "alt_app", "lea_assist", "staff_waiver", "instate_only"]
+        assert (p.groupby(["outcome", "model"] + traits)["center_q025"].nunique() == 1).all()
 
     def test_pooling_metrics(self):
         """omega_k = se_k^2 / (sigma_beta^2 + se_k^2) lies in (0, 1) and rises with se_k; omega_bar is
@@ -1275,10 +1276,12 @@ class TestAggregation:
         loo, p = pd.read_csv(OUTPUT / "tables" / "pooling_loo.csv"), pd.read_csv(POOL_STATES).query("model == 'no_covariate'")
         assert sorted(zip(loo["outcome"], loo["dropped"])) == sorted(zip(p["outcome"], p["state"]))
 
-    def test_one_at_a_time_covariates(self):
-        """pooling_covariates.csv: each covariate's x = 1 states follow state_mandates.csv (staff_waiver = Table 9's
-        staff tier) among the pooled states; 'none' matches the main no-covariate fit; instate_only is enrollment only."""
-        c = pd.read_csv(OUTPUT / "tables" / "pooling_covariates.csv")
+    def test_joint_covariates(self):
+        """pooling_covariates_joint.csv: every policy slope at each slope SD, the nuisance (instate_only: AL TX) only
+        for enrollment, z = 1 states that follow state_mandates.csv (staff_waiver = Table 9's staff tier) among the
+        pooled states, slope SDs halved for enrollment like the other priors, and slope intervals that widen as the
+        ridge prior loosens."""
+        j = pd.read_csv(OUTPUT / "tables" / "pooling_covariates_joint.csv")
         pol = pd.read_csv(export_tables.POLICY).set_index("state")
         tier = pd.Series([export_tables.waiver_tier(w, g) for w, g in zip(pol["waiver_by"], pol["graduation_consequence"])],
                          index=pol.index)
@@ -1287,18 +1290,21 @@ class TestAggregation:
                 "alt_app": ~alt.str.startswith("none") & ~alt.str.contains("citizens"),
                 "lea_assist": pol["lea_support"] == "assist", "staff_waiver": tier == "School or district staff"}
         pooled = pd.read_csv(POOL_STATES).query("model == 'no_covariate'").groupby("outcome")["state"].apply(set)
-        h = pd.read_csv(OUTPUT / "tables" / "pooling_hyper.csv").query(
-            "input_spec == 'common_window' and model == 'no_covariate' and prior == 'main' and parameter == 'mu'")
-        assert set(c.query("covariate == 'instate_only'")["outcome"]) == {"college_enrollment"}
-        assert set(c.query("covariate == 'instate_only'")["states_x1"]) == {"AL TX"}
-        for (o, x), d in c.groupby(["outcome", "covariate"]):
+        base, scale = {"tight": 0.025, "main": 0.05, "loose": 0.1}, {"fafsa_completion": 1, "college_enrollment": 0.5}
+        assert set(j["slope_prior"]) == set(base)
+        assert np.allclose(j["slope_sd"], j["slope_prior"].map(base) * j["outcome"].map(scale))
+        assert set(j.query("nuisance")["outcome"]) == {"college_enrollment"}
+        assert set(j.query("parameter == 'instate_only'")["states_x1"]) == {"AL TX"}
+        for (o, nuis, sd), d in j.groupby(["outcome", "nuisance", "slope_sd"]):
             assert d["n_states"].iloc[0] == len(pooled[o])
-            assert ("delta" in set(d["parameter"])) == (x != "none")
+            assert set(d["parameter"]) == {"mu", "sigma_beta"} | set(rule) | ({"instate_only"} if nuis else set())
             assert ((d["q025"] <= d["mean"]) & (d["mean"] <= d["q975"])).all()
-            if x == "none":   # same model as the main fit, separate draws
-                assert abs(d.query("parameter == 'mu'")["mean"].item() - h.query("outcome == @o")["mean"].item()) < 0.005
-            elif x in rule:
-                assert set(d["states_x1"].iloc[0].split()) == set(rule[x][rule[x]].index) & pooled[o]
+        for _, r in j.query("parameter in @rule").iterrows():
+            x = rule[r["parameter"]]
+            assert set(r["states_x1"].split()) == set(x[x].index) & pooled[r["outcome"]]
+        width = j.query("parameter in @rule").assign(w=lambda d: d["q975"] - d["q025"])
+        assert width.groupby(["outcome", "nuisance", "parameter"]).apply(
+            lambda d: d.sort_values("slope_sd")["w"].is_monotonic_increasing).all()
 
     @pytest.mark.skipif(not (OUTPUT / "tables" / "pooling_baggr_check.csv").exists(),
                         reason="run code/13_baggr_check.R first (needs baggr)")

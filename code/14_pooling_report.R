@@ -57,10 +57,8 @@ results_table <- function() {
     Outcome = OUTCOMES[rows$o], Model = sub("_", " ", rows$model),
     States = as.character(sapply(rows$o, function(o) length(unique(states$state[states$outcome == o])))),
     mu = mapply(par_ci, rows$o, rows$model, "main", "mu"),
-    sigma = mapply(par_ci, rows$o, rows$model, "main", "sigma_beta"),
-    delta = mapply(par_ci, rows$o, rows$model, "main", "delta"), row.names = NULL)
-  names(out)[4:6] <- c(r"---($\mu$ (average effect))---", r"---($\sigma_\beta$ (SD across states))---",
-                       r"---($\delta$ (no-diploma difference))---")
+    sigma = mapply(par_ci, rows$o, rows$model, "main", "sigma_beta"), row.names = NULL)
+  names(out)[4:5] <- c(r"---($\mu$ (average effect))---", r"---($\sigma_\beta$ (SD across states))---")
   md_table(out)
 }
 
@@ -68,7 +66,7 @@ prediction_table <- function() {
   rows <- expand.grid(model = c("no_covariate", "covariate"), o = names(OUTCOMES), stringsAsFactors = FALSE)
   md_table(data.frame(
     Outcome = OUTCOMES[rows$o], Model = sub("_", " ", rows$model),
-    `New diploma-withheld state` = mapply(par_ci, rows$o, rows$model, "main", "new_state"),
+    `New state (average traits)` = mapply(par_ci, rows$o, rows$model, "main", "new_state"),
     `Connecticut` = mapply(par_ci, rows$o, rows$model, "main", "predict_CT"),
     `Pennsylvania` = mapply(par_ci, rows$o, rows$model, "main", "predict_PA"),
     check.names = FALSE, row.names = NULL))
@@ -197,7 +195,7 @@ grad_lines <- function() {
   out <- lo[!lo$inside_95, ]
   m <- unique(st[st$model == "no_covariate", c("omega_bar", "lambda_gp")])
   mu <- h[h$input_spec == MAIN_INPUT & h$model == "no_covariate" & h$prior == "main" & h$parameter == "mu", ]
-  c(r"---(Does the mandate change on-time graduation? Each state's $\hat\beta_k$ is the dose $\times$ post coefficient on the school's federal 4-year adjusted cohort graduation rate (0-1; `code/17_graduation.py`, `output/tables/results_tables.html` Table 6), pooled with the same model by `code/18_pool_graduation.R`. Priors use the enrollment scale ($\mu \sim N(0, 0.5^2)$, $\delta \sim N(0, 0.25^2)$, $\sigma_\beta \sim \text{Half-Normal}(0, 0.25)$). Oklahoma publishes no school graduation rate for its window. The graduate counts used as the enrollment denominator are not changed.)---",
+  c(r"---(Does the mandate change on-time graduation? Each state's $\hat\beta_k$ is the dose $\times$ post coefficient on the school's federal 4-year adjusted cohort graduation rate (0-1; `code/17_graduation.py`, `output/tables/results_tables.html` Table 6), pooled by `code/18_pool_graduation.R`. Its covariate model keeps the single no-diploma indicator (uncentered, so $\mu$ is the diploma-withheld states' average) rather than the joint traits of section 14. Priors use the enrollment scale ($\mu \sim N(0, 0.5^2)$, $\delta \sim N(0, 0.25^2)$, $\sigma_\beta \sim \text{Half-Normal}(0, 0.25)$). Oklahoma publishes no school graduation rate for its window. The graduate counts used as the enrollment denominator are not changed.)---",
     "", "Posterior mean [95% interval], main priors:", "", md_table(hyp), "",
     "State-level pooled effects (common window, no covariate):", "", md_table(sts), "",
     sprintf(r"---(The average effect is small and its interval includes 0 (P($\mu$ > 0) = %s): across states there is no sign that the mandate lowers on-time graduation. The states differ more than their SEs explain ($\bar\omega$ = %s, $\lambda_\beta$ = %s: %s). %s)---",
@@ -228,29 +226,48 @@ baggr_lines <- function() {
                 "2026-11-01, so the main code does not depend on it."), sum(c$match), nrow(c), max(c$max_rhat))
 }
 
-cov_lines <- function() {
-  # One-at-a-time state covariates (12_aggregation.R covariate_rows): delta, mu and sigma_beta per outcome.
-  cv <- read.csv(file.path(TABLES, "pooling_covariates.csv"))
-  label <- c(none = "none", no_diploma = "No diploma consequence", alt_app = "Alternative aid application",
-             lea_assist = "Districts must assist", staff_waiver = "School or district staff can waive",
-             instate_only = "In-state colleges only (enrollment measure)")
-  g <- function(o, x, p) { r <- cv[cv$outcome == o & cv$covariate == x & cv$parameter == p, ]; if (nrow(r)) ci(r) else "-" }
-  tab <- unique(cv[, c("outcome", "covariate", "n_states", "n_x1", "states_x1")])
-  out <- data.frame(Outcome = OUTCOMES[tab$outcome], Covariate = label[tab$covariate],
-                    `States with x = 1` = ifelse(tab$covariate == "none", "-", sprintf("%s (%d of %d)", tab$states_x1, tab$n_x1, tab$n_states)),
-                    delta = mapply(g, tab$outcome, tab$covariate, "delta"), mu = mapply(g, tab$outcome, tab$covariate, "mu"),
-                    sigma = mapply(g, tab$outcome, tab$covariate, "sigma_beta"), check.names = FALSE)
-  names(out)[4:6] <- c(r"---($\delta$ (difference where $x_k = 1$))---", r"---($\mu$ ($x_k = 0$ states))---", r"---($\sigma_\beta$)---")
-  c(r"---(Each state trait $x_k$, chosen before seeing these results (DECISIONS 2026-11-30), is fit alone: $\beta_k \sim N(\mu + \delta x_k, \sigma_\beta^2)$, common window, main priors. The first row of each outcome is the model without a covariate. Traits from `state_mandates.csv`: no diploma consequence; an aid application for students who cannot file a FAFSA; a statutory or regulatory duty for districts to assist students; school or district staff can waive the requirement for a student (a good-faith attestation is not a waiver); and, for enrollment only, a state measure that counts in-state colleges only.)---",
+COV_LABEL <- c(mu = "Average effect, mu", no_diploma = "No diploma consequence", alt_app = "Alternative aid application",
+               lea_assist = "Districts must assist", staff_waiver = "School or district staff can waive",
+               instate_only = "In-state colleges only (nuisance)", sigma_beta = "sigma_beta")
+
+joint_cov_lines <- function() {
+  # Joint ridge covariate model (12_aggregation.R joint_covariate_rows): one column per slope prior (tight, main, loose).
+  j <- read.csv(file.path(TABLES, "pooling_covariates_joint.csv"))
+  sps <- c("tight", "main", "loose")
+  sd_of <- function(o, sp) j$slope_sd[j$outcome == o & j$slope_prior == sp][1]
+  keys <- unique(j[, c("outcome", "nuisance", "parameter", "states_x1")])
+  out <- data.frame(Outcome = ifelse(keys$nuisance, paste(OUTCOMES[keys$outcome], "(with nuisance)"), OUTCOMES[keys$outcome]),
+                    Parameter = COV_LABEL[keys$parameter], `States with z = 1` = ifelse(keys$states_x1 == "", "-", keys$states_x1),
+                    check.names = FALSE)
+  for (sp in sps) out[[sprintf("%s slope prior", sp)]] <- sapply(seq_len(nrow(keys)), function(i)
+    ci(j[j$outcome == keys$outcome[i] & j$nuisance == keys$nuisance[i] & j$parameter == keys$parameter[i] & j$slope_prior == sp, ]))
+  sd_text <- sapply(names(OUTCOMES), function(o) sprintf("%s: %s", OUTCOMES[[o]], paste(sapply(sps, function(sp) sd_of(o, sp)), collapse = ", ")))
+  c(paste0(r"---(The covariate model of sections 2-8. Following Meager (2019, Sec. V.B), every policy trait enters one model with a ridge (independent normal, mean zero) prior on each slope: $\beta_k \sim N(\mu + (Z_k - \bar Z)'\delta, \sigma_\beta^2)$, $\delta_j \sim N(0, s^2)$, common window, main priors on $\mu$ and $\sigma_\beta$. $Z_k$ is centered within each outcome's states, so $\mu$ is the average fitted effect across them. Like every other prior, $s$ is halved for college-going, whose effects are smaller. Slope SD $s$ for the tight, main and loose priors: )---", paste(sd_text, collapse = "; "), r"---(. Both design matrices have full rank. For college-going, the model is also fit with the in-state-only indicator, a data-coverage nuisance rather than a policy trait.)---"),
     "", md_table(out), "",
-    r"---($\delta$ is a cross-state association, not the causal effect of the trait: states chose their policies and differ in other ways, traits overlap (California and New York share no diploma consequence and an alternative application), and with 9-11 states a few intervals excluding 0 would be expected by chance across these models. Traits are not fit jointly, because with this few states their separate effects would mostly reflect the priors. All estimates inherit the open pre-trend problem (section 16).)---")
+    r"---(Each $\delta_j$ is the association of trait $j$ with the effect holding the other traits fixed, not a causal effect: states chose their policies and differ in other ways. With 9-11 states the slopes depend on the prior; a slope that shrinks toward 0 as $s$ tightens and grows as it loosens is not pinned down by the data. Like Meager (2019, Sec. V.B), who fixes the penalty and reads only the rank ordering of the coefficient magnitudes, read these slopes for their relative size and sign across the three prior SDs, not their absolute values. All estimates inherit the open pre-trend problem (section 16).)---")
+}
+
+traits_bullet <- function() {
+  # Section 6: how mu and sigma_beta change with the policy traits, and which slopes exclude 0 (main prior).
+  h <- hyper[hyper$input_spec == MAIN_INPUT & hyper$prior == "main", ]
+  val <- function(o, m, p) h$mean[h$outcome == o & h$model == m & h$parameter == p]
+  moves <- function(p) paste(sapply(names(OUTCOMES), function(o) {
+    a <- val(o, "no_covariate", p); b <- val(o, "covariate", p)
+    sprintf("%s %s to %s", OUTCOMES[[o]], f3(a), f3(b))
+  }), collapse = "; ")
+  sl <- h[h$model == "covariate" & startsWith(h$parameter, "delta_"), ]
+  sig <- sl[sl$q025 > 0 | sl$q975 < 0, ]
+  sprintf(r"---(- **Policy traits:** adding the traits changes $\mu$ (%s) and $\sigma_\beta$ (%s). %s (section 14).)---",
+          moves("mu"), moves("sigma_beta"),
+          if (nrow(sig)) paste("Slopes whose 95% interval excludes 0:", paste(OUTCOMES[sig$outcome], sub("delta_", "", sig$parameter), collapse = ", "))
+          else "No slope has a 95% interval that excludes 0")
 }
 
 covariate_line <- function() {
-  # How lambda_beta changes once the diploma indicator explains part of the spread.
+  # How lambda_beta changes once the policy traits explain part of the spread.
   up <- sapply(names(OUTCOMES), function(o) metric(o, "covariate", "lambda_gp") > metric(o, "no_covariate", "lambda_gp"))
-  if (all(up)) r"---(In the covariate model, the diploma indicator explains part of the cross-state spread, so the remaining differences look relatively more like noise ($\lambda_\beta$ rises for both outcomes).)---"
-  else r"---(Adding the diploma indicator does not consistently change $\lambda_\beta$ across outcomes.)---"
+  if (all(up)) r"---(In the covariate model, the policy traits explain part of the cross-state spread, so the remaining differences look relatively more like noise ($\lambda_\beta$ rises for both outcomes).)---"
+  else r"---(Adding the policy traits does not consistently change $\lambda_\beta$ across outcomes.)---"
 }
 
 # ---- Report --------------------------------------------------------------------------------
@@ -272,21 +289,21 @@ r"---(Each state has its own estimate of the mandate's effect, $\hat\beta_k$: th
 "",
 r"---(For each outcome, with states $k = 1, \dots, K$:)---",
 "",
-r"---($$\hat\beta_k \sim N\left(\beta_k,\ \hat s_k^2\right), \qquad \beta_k \sim N\left(\mu + \delta Z_k,\ \sigma_\beta^2\right)$$)---",
+r"---($$\hat\beta_k \sim N\left(\beta_k,\ \hat s_k^2\right), \qquad \beta_k \sim N\left(\mu + (Z_k - \bar Z)'\delta,\ \sigma_\beta^2\right)$$)---",
 "",
 "- **Data level:** each estimate is the state's true effect plus noise of known size.",
 "- **Population level:** the true effects come from a common distribution.",
 "",
 md_table(data.frame(
   Concept = c("State's estimate and SE", "State's true effect", "Average effect across states (hypermean)",
-              "SD of true effects (hyper-SD)", "Covariate coefficient", "Covariate"),
+              "SD of true effects (hyper-SD)", "Covariate slopes", "Covariates"),
   Here = c(r"---($\hat\beta_k$, $\hat s_k$ (`beta`, `se`))---", r"---($\beta_k$ (`beta_k_*`))---", r"---($\mu$ (`mu`))---",
-           r"---($\sigma_\beta$ (`sigma_beta`))---", r"---($\delta$ (`delta`))---", r"---($Z_k$ = `no_diploma`)---"),
+           r"---($\sigma_\beta$ (`sigma_beta`))---", r"---($\delta$ (`delta_*`))---", r"---($Z_k$: the state's policy traits)---"),
   `baggr vignette` = c(r"---($\hat\tau_k$, $\hat{se}_k$)---", r"---($\tau_k$)---", r"---($\tau$)---",
                        r"---($\sigma_\tau$)---", r"---($\beta$)---", "covariates"),
   check.names = FALSE)),
 "",
-r"---(The covariate is a single indicator, $Z_k$ = `no_diploma` = 1 when the mandate does not withhold the diploma (California and New York; Pennsylvania for prediction) and 0 when it does (every other state). In the covariate model, $\mu$ is therefore the average effect in diploma-withheld states and $\delta$ is how much the effect differs in no-diploma states. Within the pooled states this split is the same as graduation requirement vs. LEA requirement. For enrollment, the no-diploma group is California alone.)---",
+r"---(The **no-covariate model** sets $\delta = 0$ and is the headline. The **covariate model** (DECISIONS 2026-12-04; Meager 2019, Sec. V.B) fits four policy traits jointly, each 0/1 from `state_mandates.csv`: no diploma consequence, an aid application for students who cannot file a FAFSA, a duty for districts to assist students, and staff who can waive the requirement. For college-going it adds a data-coverage nuisance, a state measure that counts in-state colleges only. $Z_k$ is centered on the pooled states' averages ($\bar Z$), so in both models $\mu$ is the average effect across the pooled states, and $\sigma_\beta$ in the covariate model is the spread the traits leave unexplained. Each slope has a ridge prior (section 5) and is read in section 14.)---",
 "",
 "## 3. Estimation window",
 "",
@@ -300,7 +317,7 @@ window_table(),
 "",
 r"---(Given $\mu$ and $\sigma_\beta$, each state's pooled effect is a weighted mix of the cross-state center and its own estimate (spec eq. 6):)---",
 "",
-r"---($$\mathbb{E}\left[\beta_k \mid \hat\beta_k, \mu, \sigma_\beta\right] = \omega_k\,(\mu + \delta Z_k) + (1 - \omega_k)\,\hat\beta_k, \qquad \omega_k = \frac{\hat s_k^2}{\sigma_\beta^2 + \hat s_k^2}$$)---",
+r"---($$\mathbb{E}\left[\beta_k \mid \hat\beta_k, \mu, \sigma_\beta\right] = \omega_k\,(\mu + (Z_k - \bar Z)'\delta) + (1 - \omega_k)\,\hat\beta_k, \qquad \omega_k = \frac{\hat s_k^2}{\sigma_\beta^2 + \hat s_k^2}$$)---",
 "",
 r"---(- A precise state (small $\hat s_k$) has $\omega_k$ near 0 and keeps its own estimate.)---",
 r"---(- A noisy state has $\omega_k$ near 1 and is pulled toward the center, because its own estimate says little.)---",
@@ -314,17 +331,18 @@ r"---($\mu$ is a precision-weighted average of the states with weights $1 / (\ha
 "",
 md_table(data.frame(
   Parameter = c(r"---($\mu$)---", r"---($\delta$)---", r"---($\sigma_\beta$)---"),
-  `FAFSA completion` = c(r"---($N(0, 1)$)---", r"---($N(0, 0.5^2)$)---", r"---($\text{Half-Normal}(0, 0.5)$)---"),
-  `95% of prior mass` = c("[-1.96, 1.96]", "[-0.98, 0.98]", "below 0.98 (median 0.34)"),
-  `College-going` = c(r"---($N(0, 0.5^2)$)---", r"---($N(0, 0.25^2)$)---", r"---($\text{Half-Normal}(0, 0.25)$)---"),
-  `95% of prior mass ` = c("[-0.98, 0.98]", "[-0.49, 0.49]", "below 0.49 (median 0.17)"),
+  `FAFSA completion` = c(r"---($N(0, 1)$)---", r"---($N(0, 0.05^2)$, each slope)---", r"---($\text{Half-Normal}(0, 0.5)$)---"),
+  `95% of prior mass` = c("[-1.96, 1.96]", "[-0.098, 0.098]", "below 0.98 (median 0.34)"),
+  `College-going` = c(r"---($N(0, 0.5^2)$)---", r"---($N(0, 0.025^2)$, each slope)---", r"---($\text{Half-Normal}(0, 0.25)$)---"),
+  `95% of prior mass ` = c("[-0.98, 0.98]", "[-0.049, 0.049]", "below 0.49 (median 0.17)"),
   check.names = FALSE)),
 "",
 r"---(- **Not hard limits.** The 95% ranges are where the prior puts most of its weight; values outside are allowed, only considered less likely. The only hard limit is $\sigma_\beta \ge 0$ (the computation also caps $\sigma_\beta$ at 1, where the posterior has no mass).)---",
 r"---(- **Why wider than 1.** $\beta_k$ is a slope per unit of dose: the effect for a dose-1 school relative to a dose-0 school. No state spans the full 0-1 dose range (about 0.1 to 0.7-0.9), so $\beta_k$ extrapolates and can exceed 1 in principle, or be negative. A weakly informative prior is meant to be wider than the plausible range, so it gives realistic values nearly equal weight ($N(0, 1)$ at 0.4 is 92% of its peak) and only rules out impossible values.)---",
 r"---(- **Half-Normal.** A normal distribution centered at 0 and folded at zero, so only values $\ge 0$ are allowed, which suits a standard deviation. It is highest at 0 (mildly favoring similar states), declines smoothly, and has no arbitrary upper bound. Its scale is the SD of the normal before folding.)---",
 "- **Why enrollment is halved.** The enrollment effect is roughly the FAFSA effect times the share of extra completers who enroll, which is well below 1. Halving keeps the two sets of priors equally weak relative to the size of each outcome's effects. A fixed factor is used rather than the observed ratio so the data are not used twice.",
-r"---(- **Why these and not flat priors.** They are proper, so they can be stated, checked and reproduced exactly in baggr. They are on each outcome's scale, and keep $\delta$ in a plausible range when one state carries it. The old flat/uniform priors are kept as a sensitivity check (section 9).)---",
+r"---(- **Why these and not flat priors.** They are proper, so they can be stated, checked and reproduced exactly in baggr. They are on each outcome's scale. The old flat/uniform priors are kept as a sensitivity check (section 9).)---",
+r"---(- **Slopes: a ridge prior.** With 9-11 states and four or five traits, the slopes cannot be estimated without regularization, so each gets an independent $N(0, s^2)$ prior that pulls it toward 0 unless the data say otherwise (Meager 2019, Sec. V.B). It allows a trait to shift a state's effect by about $\pm 2s$: half the average FAFSA effect, and about the average college-going effect. The slope prior is the same in every prior set of section 9; section 14 halves and doubles $s$.)---",
 "",
 "## 6. Main results",
 "",
@@ -337,10 +355,9 @@ sprintf(r"---(- **FAFSA completion:** across states, the mandate raises completi
 sprintf(r"---(- **College-going:** the average effect is $\mu$ = %s; the spread across states, $\sigma_\beta$ = %s, is poorly pinned down with %d states.)---",
         par_ci("college_enrollment", "no_covariate", "main", "mu"), par_ci("college_enrollment", "no_covariate", "main", "sigma_beta"),
         length(unique(states$state[states$outcome == "college_enrollment"]))),
-sprintf(r"---(- **Diploma consequence:** in no-diploma states the FAFSA effect differs by $\delta$ = %s; the interval includes 0. For enrollment, $\delta$ rests on California alone and is uninformative.)---",
-        par_ci("fafsa_completion", "covariate", "main", "delta")),
+traits_bullet(),
 "",
-r"---(Predicted effects (posterior predictive: draw $\mu$, $\delta$ and $\sigma_\beta$, then a new state's effect from $N(\mu + \delta Z, \sigma_\beta^2)$) for a new state and for the states without post-mandate data yet:)---",
+r"---(Predicted effects (posterior predictive: draw $\mu$, $\delta$ and $\sigma_\beta$, then a new state's effect from $N(\mu + (Z - \bar Z)'\delta, \sigma_\beta^2)$) for a new state with the pooled states' average traits and for the states without post-mandate data yet, at their own traits (Connecticut: staff can waive; Pennsylvania: no diploma consequence; the nuisance at its average):)---",
 "",
 prediction_table(),
 "",
@@ -350,7 +367,7 @@ r"---(Predictions are wide because they include the spread across states ($\sigm
 "",
 "### FAFSA completion", "", state_table("fafsa_completion"), "",
 "### College-going", "", state_table("college_enrollment"), "",
-r"---(The forest plot shows the **covariate model** (the paper's main pooling model): each state is pulled toward its own group's center, $\mu$ for diploma-withheld states (blue) and $\mu + \delta$ for no-diploma states (orange). The tables above are the model without the covariate.)---",
+r"---(The forest plot shows the **covariate model**: each state is pulled toward its own fitted center $\mu + (Z_k - \bar Z)'\delta$ (diamond), the effect predicted from its policy traits, rather than toward $\mu$ (bottom row). The tables above are the model without covariates.)---",
 "",
 "![Forest plot (covariate model)](figures/pooling_forest.png)",
 "",
@@ -360,7 +377,7 @@ r"---(**Average pooling factor**, evaluated at the posterior mean of $\sigma_\be
 "",
 r"---($$\bar\omega = \frac{1}{K} \sum_{k=1}^{K} \omega_k = \frac{1}{K} \sum_{k=1}^{K} \frac{\hat s_k^2}{\sigma_\beta^2 + \hat s_k^2}$$)---",
 "",
-r"---(**Generalized pooling factor** (Gelman and Pardoe 2006; Meager eq. 8), with $\varepsilon_k = \beta_k - (\mu + \delta Z_k)$ from posterior draws. Unlike $\bar\omega$, it carries the uncertainty in $\sigma_\beta$:)---",
+r"---(**Generalized pooling factor** (Gelman and Pardoe 2006; Meager eq. 8), with $\varepsilon_k = \beta_k - (\mu + (Z_k - \bar Z)'\delta)$ from posterior draws. Unlike $\bar\omega$, it carries the uncertainty in $\sigma_\beta$:)---",
 "",
 r"---($$\lambda_\beta = 1 - \frac{\frac{1}{K-1} \sum_{k=1}^{K} \left(\mathbb{E}_{\text{post}}[\varepsilon_k] - \overline{\mathbb{E}_{\text{post}}[\varepsilon]}\right)^2}{\mathbb{E}_{\text{post}}\left[\frac{1}{K-1} \sum_{k=1}^{K} (\varepsilon_k - \bar\varepsilon)^2\right]}$$)---",
 "",
@@ -404,9 +421,11 @@ het_lines(),
 "",
 grad_lines(),
 "",
-"## 14. State covariates, one at a time",
+"## 14. State covariates (joint model with a ridge prior)",
 "",
-cov_lines(),
+joint_cov_lines(),
+"",
+"![Covariate slopes by slope prior](figures/pooling_covariates_joint.png)",
 "",
 "## 15. Computation",
 "",

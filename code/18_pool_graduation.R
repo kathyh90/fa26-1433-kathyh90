@@ -16,6 +16,7 @@ source(file.path(dirname(normalizePath(sub("^--file=", "", grep("^--file=", comm
                  "12_aggregation.R"))   # functions and paths only
 set.seed(20261120)
 OUTCOME_SCALE[["graduation"]] <- OUTCOME_SCALE[["college_enrollment"]]
+COVARIATE_MODEL <- "no_diploma"   # step 12's functions with the single no-diploma covariate (not the joint model)
 
 read_graduation <- function(spec = MAIN_INPUT) {
   # One row per state from one step-17 specification, with the policy covariate.
