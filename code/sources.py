@@ -354,8 +354,6 @@ def illinois():
 # Total Students (cohort), Federal Graduates, rates, completers, dropouts;
 # suppressed counts are "~" (the rate and cohort are usually still given).
 # School codes are ALSDE system-school codes (crosswalk via CCD ST_SCHID).
-# ACHE posts only its newest college-going summary (PDF, NSC data, by high
-# school) at a fixed URL; earlier years are no longer on ache.edu.
 # ACHE High School Graduate Reports (data.ache.edu/Rpt_HighSchool, ASP.NET):
 # each Alabama public high school's graduates (from ALSDE) and how many enrolled
 # in Alabama PUBLIC colleges that term, split 2-year / 4-year. One "Basic"
@@ -364,7 +362,6 @@ def illinois():
 
 ALSDE_URL = "https://cohort.alsde.edu/CohortSnapshotsGradRate"
 ALSDE_P = "ctl00$ContentBody_CohortPublic$"
-ACHE_CGR = "https://archive.ache.edu/RESEARCH/College-Going-Rate.pdf"
 ACHE_HS = "https://data.ache.edu/Rpt_HighSchool"
 ACHE_FIRST_CLASS = 2012
 
@@ -412,8 +409,8 @@ def ache_fall_terms():
 
 
 def alabama():
-    """Return one ALSDE cohort export per graduating class and ACHE's newest
-    college-going summary."""
+    """Return one ALSDE cohort export per graduating class and ACHE's fall
+    High School Graduate Report per class."""
     with _alsde_post({"__CALLBACKID": ALSDE_P + "ddlCohortBaseYear",
                       "__CALLBACKPARAM": "c0:LECC|0;;LBCRI|4;0:-2;"}) as r:
         bases = re.findall(r"'value':'(\d{4})','texts':\['[^']*','(\d{4}) - (\d{4})'", read_text(r))
@@ -422,8 +419,6 @@ def alabama():
         sources.append(Source("AL", "alsde_cohort_grad", f"cohort4yr_class{grad}.xls", ALSDE_URL,
                               grad, "data", note=f"4-year cohort, base year {base}",
                               fetch=partial(_alsde_export, base)))
-    sources.append(Source("AL", "ache_college_going", "College-Going-Rate_latest.pdf", ACHE_CGR, "", "data",
-                          note="newest class only; the file at this URL is replaced each year"))
     sources.append(snapshot("AL", "ache_hs_reports", ACHE_HS))
     for cls, term in sorted(ache_fall_terms().items()):
         sources.append(Source("AL", "ache_hs_reports", f"ache_hs_basic_fall{cls}.xls", ACHE_HS, str(cls), "data",
@@ -451,11 +446,12 @@ def maryland():
 
 # ---------------------------------------------------------------------------
 # Texas
-# TEA four-year graduation campus files (one page per class) and SAT/ACT
-# campus files (one search page for older classes, a page per class from
-# 2018). THECB "High School Graduates Enrolled in Higher Education by Campus"
+# TEA four-year graduation campus files (one page per class) and THECB "High School Graduates Enrolled in Higher Education by Campus"
 # (fall after graduation; Texas institutions only): the report URL is the
 # workbook itself; only fall 2019 on is in the current report center.
+# Landing pages (TEA_AR is only a URL prefix and returns 404 on its own):
+#   https://tea.texas.gov/data-reports/school-performance/accountability-research/completion-graduation-and-dropout/completion-graduation-and-dropout
+#   https://reportcenter.highered.texas.gov/
 # ---------------------------------------------------------------------------
 
 TEA_AR = "https://tea.texas.gov/data-reports/school-performance/accountability-research/"
@@ -617,8 +613,10 @@ def new_hampshire():
 # ---------------------------------------------------------------------------
 # Nebraska: NDE Nebraska Education Profile data downloads (2015-16 on)
 # The NEP site is an Angular app; its file list and files come from the JSON
-# API below. Kept: cohort graduation, college-going rate, ACT, membership,
-# FRL, teachers, and the agency (school) list.
+# API below. Kept: cohort graduation, college-going rate, membership, FRL,
+# teachers, and the agency (school) list (ACT files dropped, DECISIONS 2026-11-01).
+# Landing page: https://nep.education.ne.gov/ (NE_API is the API base and
+# returns 404 on its own).
 # CCPE college continuation workbook: the file behind the DOWNLOAD button of
 # ccpe.nebraska.gov/college-continuation-rates (Tableau dashboard).
 # ---------------------------------------------------------------------------
@@ -647,8 +645,10 @@ def nebraska():
 # ---------------------------------------------------------------------------
 # Oklahoma: OSRHE High School Indicators Project
 # College-going rates (graduates and first-time in-state college entrants by
-# high school site), mean ACT by site, and freshman GPA/remediation. Files for
-# 2018 on are on the indicators page; 2012-2017 each have their own page.
+# high school site). Files for 2018 on are on the indicators page; 2012-2017
+# each have their own page (?p=3351 ... ?p=3361). Mean ACT files dropped
+# (DECISIONS 2026-11-01).
+# Landing page: https://okhighered.org/studies-reports/indicators/
 # ---------------------------------------------------------------------------
 
 OK_SITE = "https://okhighered.org/"
@@ -1106,8 +1106,6 @@ CATALOG = [
     # Alabama
     ("AL", "graduates; grad_rate", "ALSDE Cohort Graduation Rate app", "alsde_cohort_grad", "2019-2025",
      "form post", "partial", "exports for classes 2012-2018 are header-only; federal graduate counts often '~', cohort x rate reproduces them"),
-    ("AL", "college_enroll", "ACHE", "ache_college_going", "class 2025 only", "PDF", "partial",
-     "earlier ACHE files 404 after site change; ALSDE 2017-18 report and PARCA dashboard not yet scripted; class 2023 never published"),
     ("AL", "graduates; college_enroll", "ACHE High School Graduate Reports", "ache_hs_reports", "classes 2012-2024",
      "form post", "scripted", "fall enrollment in Alabama PUBLIC colleges only (2-year, 4-year); graduates from ALSDE"),
     ("AL", "act_sat", "ALSDE", "", "", "", "not_found", "use EDFacts proficiency or CCD-era files"),

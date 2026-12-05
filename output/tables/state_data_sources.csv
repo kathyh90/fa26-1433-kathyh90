@@ -14,7 +14,6 @@ LA,cohort9,LDOE October counts,ldoe_oct_counts,2010-2025,page scrape,scripted,
 IL,college_enroll,ISBE Report Card (NSC),isbe_report_card,classes 2013-2024,listed,scripted,12 and 16 months; report card year Y = class Y-2; rates only
 IL,grad_rate; act_sat; frl,ISBE Report Card,isbe_report_card,report cards 2015-2026,listed,scripted,"ACT to 2016, SAT from 2017; low-income share; cohort graduate counts from 2024"
 AL,graduates; grad_rate,ALSDE Cohort Graduation Rate app,alsde_cohort_grad,2019-2025,form post,partial,"exports for classes 2012-2018 are header-only; federal graduate counts often '~', cohort x rate reproduces them"
-AL,college_enroll,ACHE,ache_college_going,class 2025 only,PDF,partial,earlier ACHE files 404 after site change; ALSDE 2017-18 report and PARCA dashboard not yet scripted; class 2023 never published
 AL,graduates; college_enroll,ACHE High School Graduate Reports,ache_hs_reports,classes 2012-2024,form post,scripted,"fall enrollment in Alabama PUBLIC colleges only (2-year, 4-year); graduates from ALSDE"
 AL,act_sat,ALSDE,,,,not_found,use EDFacts proficiency or CCD-era files
 MD,graduates; college_enroll,MLDS Center (MHEC + NSC),mlds_hs_to_college,classes 2008-2024,page scrape,scripted,school names only (no codes); immediate = full-time degree-seeking fall; within one year = any enrollment

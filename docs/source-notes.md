@@ -181,21 +181,17 @@ All LDOE links carry a `?sfvrsn=` version parameter, which is dropped; re-upload
 - **Filters:** for each base year in the page's base-year list, the form is posted with cohort type 4 and the "Export to XLS" button. Saved as `cohort4yr_class<grad year>.xls`.
 - **Caveat:** many school graduate counts are "~" (suppressed); the rate (two decimals) and Total Students are given. School codes are ALSDE system-school codes.
 
-### ACHE college-going rate (`ache_college_going`)
-- **URL:** https://archive.ache.edu/RESEARCH/College-Going-Rate.pdf (Last-Modified 2026-07-31)
-- **Release:** newest class only (2024-25 graduates, NSC data); the URL is overwritten each year. Earlier years are no longer on ache.edu.
-
 ### Content review (2026-11-01)
 
 | Item                 | Alabama                                                                                            |
 |----------------------|----------------------------------------------------------------------------------------------------|
-| College-going source | ACHE 'Summary of <year> Alabama Public High School Graduates' (PDF, NSC data)                      |
-| Counted as enrolled  | Enrolled at a 2- or 4-year college, Alabama public/private or out of state, per NSC                |
-| Window               | Summer term after graduation through the following spring (class 2025: SU2025-SP2026)              |
-| Denominator          | Public high school graduates of that school year ('HS Grads')                                      |
-| Breakdowns           | Counts by 2-year/4-year x AL public, AL private, out of state; % 2-yr, % 4-yr, % AL (of graduates) |
-| Counts published     | Yes: enrolled, not enrolled, and graduates by school                                               |
-| Classes on hand      | 2025 only (the URL is overwritten each year); earlier classes not yet located                      |
+| College-going source | ACHE High School Graduate Reports (`ache_hs_reports`, details below)                               |
+| Counted as enrolled  | Enrolled at an Alabama public 2- or 4-year college (no private, no out of state)                   |
+| Window               | Fall term after graduation                                                                         |
+| Denominator          | Public high school graduates of that school year (from ALSDE)                                      |
+| Breakdowns           | Counts at 2-year and 4-year Alabama public colleges                                                |
+| Counts published     | Yes: enrolled and graduates by school                                                              |
+| Classes on hand      | 2012-2024                                                                                          |
 | Graduation source    | ALSDE cohort app: adjusted cohort, federal/ALSDE graduates and rates, classes 2019-2025            |
 | School ID            | System (3) + school (4) code; CCD ST_SCHID last two segments                                       |
 
@@ -210,13 +206,13 @@ All LDOE links carry a `?sfvrsn=` version parameter, which is dropped; re-upload
 - **Source:** ACHE High School Graduate Reports, https://data.ache.edu/Rpt_HighSchool (ASP.NET form; scripted in `sources.alabama()`: one "Basic High School" Excel export per fall term, posted with the term value, e.g. `20241` = FA23). Terms go back to 2003; classes 2012-2024 are downloaded (`ache_hs_basic_fall<Y>.xls`).
 - **Definition (report title):** "<Y-1>-<Y> Alabama Public High School Graduates (as reported by the Alabama State Department of Education) Enrolled in Alabama Public Colleges and Universities, Fall <Y>". So: **Alabama public 2- and 4-year institutions only** (no private, no out-of-state), enrolled in the fall term after graduation; the denominator is the school's graduates that year as reported by ALSDE. Class = Y.
 - **Columns:** HS code (7 digits = system 3 + school 4, the same key as CCD; e.g. 0340020 = `034-0020` Abbeville HS), high school graduates, enrolled in multiple Alabama public colleges, enrolled in Alabama public colleges, remedial math / English / both / total, full-time, part-time; two rows per school (enrolled in 2-year colleges, enrolled in 4-year colleges). Statewide, enrolled 2-year + 4-year = total (class 2023: 9,501 + 11,566 = 21,067 of 48,611 graduates). Counts are published (no rates); some very small or special schools are removed "per ALSDE data size reporting guidelines" (listed in each file's note).
-- **Statewide in-state public rate by class:** 52.3 (2012), 51.0, 51.1, 49.7, 48.0, 48.8, 46.8, 45.6 (2019), 41.6 (2020), 42.1, 42.6, 43.3 (2023), 41.6 (2024). For comparison, PARCA reports an all-college (NSC) rate of 58% for class 2019, so in-state public enrollment is roughly four-fifths of all enrollment.
+- **Statewide in-state public rate by class:** 52.3 (2012), 51.0, 51.1, 49.7, 48.0, 48.8, 46.8, 45.6 (2019), 41.6 (2020), 42.1, 42.6, 43.3 (2023), 41.6 (2024).
 - **Linked:** 96-100% of school rows (classes 2015-2024: 99-100%); 99-100% of panel schools with grade-12 enrollment have a row.
 - **Graduate counts:** the reports give all graduates by school for classes 2012-2024 (from ALSDE), so Alabama has a graduate count for the secondary denominator.
-- **School coverage vs. the all-college (NSC) report (checked 2026-11-01):** ACHE's in-state report lists 376 schools for class 2024; ACHE's NSC college-going PDF, the source of PARCA's dashboard, lists about 366 for class 2025. Matching names, almost every difference is a naming variant of the same school ("Ardmore Junior/Senior High School" vs. "Ardmore High School"). The few real differences are schools that opened or closed between the two classes, or small special schools ACHE removes under ALSDE reporting rules (e.g. Continuous Learning Center). So the in-state data does not cover fewer high schools; the difference is in which colleges count, not which schools.
+- **School coverage vs. the all-college (NSC) report (checked 2026-11-01):** ACHE's in-state report lists 376 schools for class 2024; ACHE's all-college (NSC) college-going PDF listed about 366 for class 2025. Matching names, almost every difference is a naming variant of the same school ("Ardmore Junior/Senior High School" vs. "Ardmore High School"). The few real differences are schools that opened or closed between the two classes, or small special schools ACHE removes under ALSDE reporting rules (e.g. Continuous Learning Center). So the in-state data does not cover fewer high schools; the difference is in which colleges count, not which schools.
 
 **Limitations of Alabama's outcome (ACHE in-state public fall enrollment), recorded 2026-11-01**
-1. **Only Alabama public colleges.** Graduates who enroll at an Alabama private college (e.g. Samford, Tuskegee, Spring Hill) or at any out-of-state college count as not enrolled. In-state public enrollment is roughly four-fifths of all enrollment (class 2019: 45.6% in-state public vs. 58% at any college, per PARCA's NSC-based figure).
+1. **Only Alabama public colleges.** Graduates who enroll at an Alabama private college (e.g. Samford, Tuskegee, Spring Hill) or at any out-of-state college count as not enrolled.
 2. **Substitution can bias the effect.** If the mandate (through more aid information or offers) moves students from Alabama public colleges to private or out-of-state colleges, the measured effect understates the true effect, and can even turn negative. If it mainly draws in students who would not have enrolled, who tend to enroll at in-state public 2-year colleges, the measure captures most of the effect. The direction of the bias is not known.
 3. **The excluded share varies by school.** Schools near the state borders or in high-income areas send more graduates out of state or to private colleges. School fixed effects absorb stable differences, but not changes in those shares over time, and high- and low-dose schools may differ in them.
 4. **Not comparable across states.** Louisiana and Illinois count any U.S. college in the National Student Clearinghouse; Alabama's outcome is narrower, so its estimate is on a different outcome and its level is lower. Estimates should be compared across states with this in mind, or the pooled analysis should allow a state-specific outcome definition.
@@ -225,14 +221,7 @@ All LDOE links carry a `?sfvrsn=` version parameter, which is dropped; re-upload
 7. **Small schools removed.** Some very small or special schools are dropped "per ALSDE data size reporting guidelines" (listed in each file's note); 37 school rows do not link to CCD.
 8. **Reports are generated on request.** The files have no fixed release; a later download could differ (the manifest's hash check would flag it).
 9. **Downward trend.** The statewide in-state public rate falls from 52% (class 2012) to 42% (class 2024), with a COVID drop in class 2020. Part of the decline could be students shifting to out-of-state or private colleges, which this measure cannot show. Class fixed effects absorb statewide shifts.
-10. **Robustness check not available yet.** PARCA's all-college (NSC) rates by school are in a Tableau dashboard with data downloads disabled; class 2023 was never published. Options: ask PARCA or ACHE for the school-level files.
-
-**College-going, all colleges (PARCA / ACHE NSC)**
-- **PARCA dashboard** (https://public.tableau.com/app/profile/parca/viz/CollegeGoingComparisonsForAlabamaHighSchoolsClassof2024/AlabamaCollege-GoingRateComparisons): school-level NSC college-going rates from ACHE data, all colleges; class 2023 not published. Tableau Public answers scripted requests with an AWS WAF challenge (checked 2026-11-01), so it is not scripted; an export would be a manual browser step.
-
-**College-going, all colleges, newest class (`ache_college_going`)**
-- **What we have:** `College-Going-Rate_latest.pdf` = "Summary of 2024-2025 Alabama Public High School Graduates, Based on Enrollment Data from National Student Clearinghouse (SU2025 - SP2026)": 10 pages, by county and high school: enrolled at 2-year and 4-year colleges (Alabama public, Alabama private, out of state), total enrolled, not enrolled, HS graduates, % 2-year, % 4-year, % in Alabama. One class only (2025, a post-period class). The PDF's text layer splits many numbers into single digits (e.g. `8 81341`), so it needs table extraction by position, not plain text.
-- **Earlier classes, not yet obtained:** ACHE's year-named copies (e.g. `https://www.ache.edu/wp-content/Research/College-Going-Rate-2023-2024.pdf`, found by web search) return 404 after a site change (checked 2026-11-01); an ALSDE copy titled "2017-2018 National Student Clearinghouse College Going Rate Report" (https://www.alabamaachieves.org/wp-content/uploads/2021/06/2017-2018-National-Student-Clearinghouse-College-Going-Rate-Report.pdf) reportedly holds 2015-16 graduates; PARCA's dashboard (https://parcalabama.org/college-going-rates-by-high-school/) shows school rates by class from ACHE data, and PARCA notes that class 2023 was not published. The Internet Archive's index was temporarily offline when checked.
+10. **No all-college robustness check.** ACHE's all-college (NSC) school-level college-going report is not online for the needed classes (its one posted PDF, class 2025, was not used and now returns 404, checked 2026-12-04). Option: ask ACHE for the school-level files.
 
 ## Maryland (`MD`)
 
@@ -266,9 +255,9 @@ Scripted 2026-11-01 (`sources.maryland()`): the MLDS Center's data download, a z
 
 ## Texas (`TX`)
 
-### TEA graduation (`tea_grad`) and SAT/ACT (`tea_sat_act`); THECB college enrollment (`thecb_hs_enrolled`)
-- **URL:** TEA class pages `.../completion-graduation-and-dropout/four-year-graduation-and-dropout-data-class-<Y>` (Y = 2014-2024) and `.../satact/sat-and-act-data-search-and-data-downloads` plus `.../satact/sat-and-act-data-class-<Y>` (2018-2024); THECB `https://reportcenter.highered.texas.gov/reports/data/high-school-graduates-enrolled-in-higher-education-by-campus-fall-<Y>-xls/` (the URL is the workbook).
-- **Release:** campus four-year graduation files for classes 2016-2024 (saved as `campus_4yr_class<Y>.xlsx`; publisher names vary); SAT, ACT, and combined campus files for classes 2011-2024 (48 files); THECB campus files for fall 2019-2024.
+### TEA graduation (`tea_grad`); THECB college enrollment (`thecb_hs_enrolled`)
+- **URL:** TEA landing page https://tea.texas.gov/data-reports/school-performance/accountability-research/completion-graduation-and-dropout/completion-graduation-and-dropout (checked 2026-12-05); class pages `.../completion-graduation-and-dropout/four-year-graduation-and-dropout-data-class-<Y>` (Y = 2014-2024); THECB `https://reportcenter.highered.texas.gov/reports/data/high-school-graduates-enrolled-in-higher-education-by-campus-fall-<Y>-xls/` (the URL is the workbook).
+- **Release:** campus four-year graduation files for classes 2016-2024 (saved as `campus_4yr_class<Y>.xlsx`; publisher names vary); THECB campus files for fall 2019-2024. (TEA SAT/ACT campus files were dropped 2026-11-01: test scores are not a control; see DECISIONS.)
 - **Gaps:** the class-of-2015 campus link returns 404 and the class-of-2014 page has no campus file; THECB campus files before fall 2019 are not in the report center. THECB covers Texas institutions only.
 
 ### Content review (2026-11-01)
@@ -420,6 +409,7 @@ education.nh.gov and my.doe.nh.gov return HTTP 403 to scripted requests (2026-10
 
 ### CCPE college continuation rates (`ccpe_continuation`) — the outcome
 - **URL:** https://ccpe.nebraska.gov/college-continuation-rates (Tableau Public dashboard `PublicHSCollegeContinuation/CollegeContinuationDashboard`); its DOWNLOAD button links to the file https://ccpe.nebraska.gov/sites/default/files/FL_CollegeGoing.xlsx (found 2026-11-01 from the browser download's source URL; the server answers a plain script request, so it is scripted).
+- **Manual step (one time, not repeated on rebuild):** the only manual step for Nebraska was finding this file URL: the dashboard was opened in the user's browser, its DOWNLOAD button used once, and the URL read from the downloaded file's source metadata. The file itself is downloaded by script (`sources.nebraska()`) and recorded in the manifest like any other scripted source.
 - **Release:** page updated September 28, 2026; file last modified 2026-09-30; NSC match for class 2025 on August 24, 2026. One workbook: a NOTES and a DATA sheet per class (2007-08 to 2024-25), two 2005-06 tables, and a `Tableau Data` sheet (the same rows, no district code).
 
 | Item                | Nebraska (`ccpe_continuation`, `yy-yy DATA` sheets)                                                    |
@@ -440,7 +430,7 @@ education.nh.gov and my.doe.nh.gov return HTTP 403 to scripted requests (2026-10
 - **Limitations:** on-time graduates only; a school is listed under its CCPE name, so name changes between years are matched separately each year.
 
 ### NDE Nebraska Education Profile (`nde_nep`) — kept as `pct_enrolled_nde_oct15`
-- **URL:** API `https://nepdata.education.ne.gov/api/v1/data/downloads` (file list, saved as `_data_downloads.json`); files from `.../data/downloads/data-file?dataYear=<YYYYYYYY>&fileName=<file>`
+- **URL:** landing page https://nep.education.ne.gov/ (checked 2026-12-05); API `https://nepdata.education.ne.gov/api/v1/data/downloads` (file list, saved as `_data_downloads.json`); files from `.../data/downloads/data-file?dataYear=<YYYYYYYY>&fileName=<file>`
 - **Release:** school years 2015-16 to 2024-25 (72 files): Agencies, Cohort, CollegeGoingRate, ACT, Membership, FreeReducedLunch, Teachers.
 
 ### Content review (2026-11-01), college-going
@@ -685,7 +675,7 @@ Entered by hand; each row cites its source.
 
 ### Deneault (2023), openICPSR project 161021 V1
 - **URL:** https://www.openicpsr.org/openicpsr/project/161021/version/V1/view
-- **Downloaded:** manually by the user, because openICPSR requires a login and blocks scripts (Cloudflare 403). The download date was not recorded; add it here.
+- **Downloaded:** manually by the user in a browser, because openICPSR requires a login and blocks scripts (Cloudflare 403). Date not recorded at the time; the user recalls about 2026-10-27 (late October 2026), so treat it as approximate.
 - **Release:** V1, saved to `data/raw/replication/deneault_2023/` (`README Deneault Data.pdf`, `161021-V1/*.do`). It is git-ignored and not in the manifest.
 - **Filters:** code and README only. The `Raw-Data` folder has not been added yet.
 
