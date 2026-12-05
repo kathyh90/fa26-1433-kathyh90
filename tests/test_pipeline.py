@@ -1121,7 +1121,8 @@ class TestExportTables:
     @needs(export_tables.OUT, "10_export_tables.py")
     def test_graduation_and_heterogeneity_tables(self):
         """Table 6 has a row for every state in graduation_by_state.csv; Tables 7A/7B a column for
-        every state and a row for every dimension in heterogeneity_by_state.csv (median version)."""
+        every state and a row for every dimension in heterogeneity_by_state.csv (median version); 7C/7D
+        the same with the pooled columns; 7E/7F the absolute version."""
         html = export_tables.OUT.read_text(encoding="utf-8")
         tables = {h.split(".")[0]: pd.read_html(StringIO(t))[0]
                   for h, t in re.findall(r"<h2>(.*?)</h2>(<table>.*?</table>)", html)}
@@ -1132,6 +1133,17 @@ class TestExportTables:
             h = het[het["outcome"] == o]
             assert set(h["state"]) == set(tables[key].columns[1:])
             assert len(tables[key]) == h["dimension"].nunique()
+        # 7C/7D: the pooled (shrunk) theta for the same cells, plus the pooled average and a new state
+        for key, o in [("Table 7C", "fcr"), ("Table 7D", "enroll")]:
+            h = het[het["outcome"] == o]
+            assert list(tables[key].columns[-2:]) == ["Pooled average", "New state"]
+            assert set(h["state"]) == set(tables[key].columns[1:-2]) and len(tables[key]) == h["dimension"].nunique()
+        # 7E/7F: the absolute version, one row per absolute trait, units as in step 15
+        assert set(export_tables.ABSOLUTE_UNIT_LABELS) == set(heterogeneity.ABSOLUTE_UNITS)
+        absol = pd.read_csv(export_tables.TABLES / "heterogeneity_by_state.csv").query("version == 'absolute'")
+        for key, o in [("Table 7E", "fcr"), ("Table 7F", "enroll")]:
+            a = absol[absol["outcome"] == o]
+            assert set(a["state"]) == set(tables[key].columns[2:]) and len(tables[key]) == a["dimension"].nunique()
 
     def test_waiver_tier(self):
         """Staff beats superintendent; a good-faith attestation is not a waiver; no-diploma states, family-only,
@@ -1254,7 +1266,7 @@ class TestAggregation:
         assert ((p["beta_k_mean"] >= lo - 0.005) & (p["beta_k_mean"] <= hi + 0.005)).all()
         # each center's 95% interval contains its mean and is shared by states with identical traits
         assert ((p["center_q025"] <= p["center_mean"]) & (p["center_mean"] <= p["center_q975"])).all()
-        traits = ["no_diploma", "alt_app", "lea_assist", "staff_waiver", "instate_only"]
+        traits = ["completion_only", "alt_app", "lea_assist", "staff_waiver"]
         assert (p.groupby(["outcome", "model"] + traits)["center_q025"].nunique() == 1).all()
 
     def test_pooling_metrics(self):
@@ -1277,8 +1289,7 @@ class TestAggregation:
         assert sorted(zip(loo["outcome"], loo["dropped"])) == sorted(zip(p["outcome"], p["state"]))
 
     def test_joint_covariates(self):
-        """pooling_covariates_joint.csv: every policy slope at each slope SD, the nuisance (instate_only: AL TX) only
-        for enrollment, z = 1 states that follow state_mandates.csv (staff_waiver = Table 9's staff tier) among the
+        """pooling_covariates_joint.csv: every policy slope at each slope SD, z = 1 states that follow state_mandates.csv (staff_waiver = Table 9's staff tier) among the
         pooled states, slope SDs halved for enrollment like the other priors, and slope intervals that widen as the
         ridge prior loosens."""
         j = pd.read_csv(OUTPUT / "tables" / "pooling_covariates_joint.csv")
@@ -1286,24 +1297,23 @@ class TestAggregation:
         tier = pd.Series([export_tables.waiver_tier(w, g) for w, g in zip(pol["waiver_by"], pol["graduation_consequence"])],
                          index=pol.index)
         alt = pol["alternative_application"]
-        rule = {"no_diploma": pol["graduation_consequence"] == "none",
+        rule = {"completion_only": pol["graduation_consequence"] == "none",
                 "alt_app": ~alt.str.startswith("none") & ~alt.str.contains("citizens"),
                 "lea_assist": pol["lea_support"] == "assist", "staff_waiver": tier == "School or district staff"}
         pooled = pd.read_csv(POOL_STATES).query("model == 'no_covariate'").groupby("outcome")["state"].apply(set)
         base, scale = {"tight": 0.025, "main": 0.05, "loose": 0.1}, {"fafsa_completion": 1, "college_enrollment": 0.5}
         assert set(j["slope_prior"]) == set(base)
         assert np.allclose(j["slope_sd"], j["slope_prior"].map(base) * j["outcome"].map(scale))
-        assert set(j.query("nuisance")["outcome"]) == {"college_enrollment"}
-        assert set(j.query("parameter == 'instate_only'")["states_x1"]) == {"AL TX"}
-        for (o, nuis, sd), d in j.groupby(["outcome", "nuisance", "slope_sd"]):
+        assert "nuisance" not in j and "instate_only" not in set(j["parameter"])   # removed (DECISIONS 2026-12-04)
+        for (o, sd), d in j.groupby(["outcome", "slope_sd"]):
             assert d["n_states"].iloc[0] == len(pooled[o])
-            assert set(d["parameter"]) == {"mu", "sigma_beta"} | set(rule) | ({"instate_only"} if nuis else set())
+            assert set(d["parameter"]) == {"mu", "sigma_beta"} | set(rule)
             assert ((d["q025"] <= d["mean"]) & (d["mean"] <= d["q975"])).all()
         for _, r in j.query("parameter in @rule").iterrows():
             x = rule[r["parameter"]]
             assert set(r["states_x1"].split()) == set(x[x].index) & pooled[r["outcome"]]
         width = j.query("parameter in @rule").assign(w=lambda d: d["q975"] - d["q025"])
-        assert width.groupby(["outcome", "nuisance", "parameter"]).apply(
+        assert width.groupby(["outcome", "parameter"]).apply(
             lambda d: d.sort_values("slope_sd")["w"].is_monotonic_increasing).all()
 
     @pytest.mark.skipif(not (OUTPUT / "tables" / "pooling_baggr_check.csv").exists(),
@@ -1330,6 +1340,16 @@ class TestHeterogeneity:
         assert heterogeneity.group_var(pd.Series([0.0, 1.0, 1.0]), "rural", "median").tolist() == [0, 1, 1]
         zs = heterogeneity.group_var(z, "poverty", "zscore")
         assert abs(zs.mean()) < 1e-12 and abs(zs.std() - 1) < 1e-12
+
+    def test_absolute_version(self):
+        """Absolute Z is (Z - common center) / unit in every state; FRL poverty and binary traits get no
+        absolute version."""
+        z = pd.Series([0.1, 0.2, 0.3, 0.4])
+        za = heterogeneity.group_var(z, "hispanic", "absolute", center=0.2)
+        assert np.allclose(za, (z.clip(z.quantile(0.01), z.quantile(0.99)) - 0.2) / 0.10)
+        assert heterogeneity.versions("poverty") == ["median", "zscore"]
+        assert heterogeneity.versions("rural") == ["median"]
+        assert heterogeneity.versions("dist_2yr") == ["median", "zscore", "absolute"]
 
     def test_trait_helpers(self):
         """Nearest-college distance is great-circle km; the trait year is the newest one ending by the
@@ -1380,7 +1400,25 @@ class TestHeterogeneity:
             p = pd.read_csv(pooled)
             assert set(zip(p["outcome"], p["dimension"], p["version"])) == set(zip(h["outcome"], h["dimension"], h["version"]))
             assert (p.query("parameter == 'sigma_beta'")["q025"] >= 0).all()
-            assert set(p["model"]) == {"no_covariate", "covariate", "alt_app"}
+            # Meager Sec. V.A (DECISIONS 2026-12-04): b and theta pooled separately, no state covariates
+            assert set(p["term"]) == {"b", "theta"} and set(p["parameter"]) == {"mu", "sigma_beta", "new_state"}
+            hyp = p.pivot_table(index=["outcome", "dimension", "version", "term"], columns="parameter", values="q975") \
+                - p.pivot_table(index=["outcome", "dimension", "version", "term"], columns="parameter", values="q025")
+            assert (hyp["new_state"] > hyp["mu"]).all()          # a new state is less certain than the average
+        states = OUTPUT / "tables" / "pooling_heterogeneity_states.csv"
+        if states.exists() and pooled.exists():
+            s = pd.read_csv(states).query("term == 'theta'")
+            k = ["outcome", "dimension", "version", "state"]
+            got = s.merge(h, on=k)
+            assert len(s) == len(h) == len(got) and np.allclose(got["estimate"], got["theta"])
+            mu = p.query("term == 'theta' and parameter == 'mu'").set_index(k[:3])["mean"]
+            c = got.join(mu.rename("mu"), on=k[:3])
+            lo, hi = np.minimum(c["estimate"], c["mu"]), np.maximum(c["estimate"], c["mu"])
+            assert c["shrunk_mean"].between(lo - 0.01, hi + 0.01).all()   # shrunk toward mu (draw noise 0.01)
+        if "absolute" in set(h["version"]):
+            a = h.query("version == 'absolute'")
+            assert set(a["dimension"]) <= set(heterogeneity.ABSOLUTE_UNITS) and a["z_center"].notna().all()
+            assert (a.groupby(["outcome", "dimension"])["z_center"].nunique() == 1).all()   # one center for all states
         traits = pd.read_parquet(heterogeneity.TRAITS_OUT)
         assert not traits.duplicated(["state", "school_id"]).any()
         assert (traits["crdc_year"] <= traits.groupby("state")["crdc_year"].transform("max")).all()

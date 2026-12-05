@@ -58,9 +58,9 @@ baggr_draws <- function(m, covariate) {
   # Predictive draws, one column per new state. With newdata, effect_draw returns [1 x rows x draws];
   # without covariates, every new state has the same predictive distribution.
   pred <- if (covariate) {
-    z <- hold[intersect(m$cd$vars, names(hold))]                         # CT, PA traits (no nuisance)
+    z <- hold[m$cd$vars]                                                # CT, PA traits
     z <- rbind(as.data.frame(as.list(m$cd$center))[names(z)], z)        # new state at the average traits first
-    new <- as.data.frame(cov_x(m$cd, z)[, m$cd$vars, drop = FALSE])     # missing nuisance set to its center
+    new <- as.data.frame(cov_x(m$cd, z)[, m$cd$vars, drop = FALSE])     # centered like the fit
     t(effect_draw(fit, newdata = new, message = FALSE)[1, , ])
   } else replicate(nrow(hold) + 1, effect_draw(fit, message = FALSE))
   out <- list(mu = as.vector(te$tau), sigma_beta = as.vector(te$sigma_tau), new_state = pred[, 1])

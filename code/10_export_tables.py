@@ -10,6 +10,10 @@ Table 6: graduation outcome (federal 4-year ACGR) on dose x post, with pre-trend
          and the EDFacts agreement check (step 17).
 Tables 7A, 7B: heterogeneity by school trait, by state: theta (high- minus low-trait
          schools' dose x post effect) for FAFSA completion and college enrollment (step 15).
+Tables 7C, 7D: the same theta after pooling (each state's shrunk theta_k), with the pooled
+         average and a new state's prediction (step 16).
+Tables 7E, 7F: theta per absolute unit of the trait, for traits measured the same way in
+         every state (step 15).
 Table 8: FAFSA completion in the first covered class (event-study e = 0, relative to
          e = -1) next to the headline beta, each also scaled by the mean dose (steps 6, 11).
 Table 9: mandate design and waiver strictness by state (data/policy/state_mandates.csv),
@@ -73,6 +77,11 @@ DIMENSIONS = {
     "hispanic": "Hispanic share", "el_share": "English-learner share", "size": "Enrollment",
     "rural": "Rural (vs. not)", "charter": "Charter (vs. not)", "counselors": "Counselors per 100 students",
     "dist_2yr": "Distance to nearest public 2-year college", "dist_4yr": "Distance to nearest public 4-year college",
+}
+# One unit of Z in the absolute version (15_heterogeneity.ABSOLUTE_UNITS), for Tables 7E/7F.
+ABSOLUTE_UNIT_LABELS = {
+    "hispanic": "10 pp", "el_share": "10 pp", "nbhd_poverty": "1x poverty line", "size": "500 students",
+    "counselors": "0.1 per 100 students", "dist_2yr": "10 km", "dist_4yr": "10 km",
 }
 STYLE = ("<style>body{font-family:Arial;font-size:10pt} table{border-collapse:collapse;font-size:8pt} "
          "td,th{border:1px solid #999;padding:2px 5px;text-align:center} td:first-child{text-align:left}"
@@ -233,14 +242,37 @@ def graduation_table():
 
 
 def heterogeneity_table(outcome, version="median"):
-    """Table 7A/7B: theta by dimension (rows) and state (columns) for one outcome."""
+    """Table 7A/7B (median) or 7E/7F (absolute): theta by dimension (rows) and state (columns) for one
+    outcome; the absolute version adds the unit of Z."""
     h = pd.read_csv(TABLES / "heterogeneity_by_state.csv").query("outcome == @outcome and version == @version")
     states = [s for s in STUDY_STATES if s in set(h["state"])]
     h = h.set_index(["dimension", "state"])
-    rows = [[DIMENSIONS[d]] + [coef(*h.loc[(d, st), ["theta", "theta_se", "theta_p"]]) if (d, st) in h.index else ""
-                               for st in states]
+    unit = version == "absolute"
+    rows = [[DIMENSIONS[d]] + ([ABSOLUTE_UNIT_LABELS[d]] if unit else [])
+            + [coef(*h.loc[(d, st), ["theta", "theta_se", "theta_p"]]) if (d, st) in h.index else "" for st in states]
             for d in DIMENSIONS if d in h.index.get_level_values(0)]
-    return html_table([""] + states, rows)
+    return html_table([""] + (["Per"] if unit else []) + states, rows)
+
+
+def interval(r):
+    """Posterior mean with its 95% interval on the next line."""
+    return f"{r['mean']:.3f}<br>[{r['q025']:.3f}, {r['q975']:.3f}]"
+
+
+def shrunk_table(outcome, version="median"):
+    """Table 7C/7D: each state's shrunk theta_k (posterior mean [95%], step 16) by dimension and state,
+    then the pooled average mu and the predictive for a new state."""
+    s = pd.read_csv(TABLES / "pooling_heterogeneity_states.csv") \
+        .query("outcome == @outcome and version == @version and term == 'theta'") \
+        .rename(columns={"shrunk_mean": "mean", "shrunk_q025": "q025", "shrunk_q975": "q975"}) \
+        .set_index(["dimension", "state"])
+    h = pd.read_csv(TABLES / "pooling_heterogeneity.csv") \
+        .query("outcome == @outcome and version == @version and term == 'theta'").set_index(["dimension", "parameter"])
+    states = [st for st in STUDY_STATES if st in set(s.index.get_level_values(1))]
+    rows = [[DIMENSIONS[d]] + [interval(s.loc[(d, st)]) if (d, st) in s.index else "" for st in states]
+            + [interval(h.loc[(d, "mu")]), interval(h.loc[(d, "new_state")])]
+            for d in DIMENSIONS if d in s.index.get_level_values(0)]
+    return html_table([""] + states + ["Pooled average", "New state"], rows)
 
 
 def event_coefs(spec="main", outcome="fcr"):
@@ -402,6 +434,24 @@ def main():
         "heterogeneity_pretrends.csv. Caveat: the dose classes make up part of the window, so traits correlated with "
         "noisy completion rates (small schools) can show a θ from mean reversion. Blank: the state has no variation in "
         "the trait or no trait data. * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
+        "<h2>Table 7C. Heterogeneity after pooling: FAFSA completion</h2>", shrunk_table("fcr"),
+        "<h2>Table 7D. Heterogeneity after pooling: college enrollment</h2>", shrunk_table("enroll"),
+        "<p class='note'>Notes: Each state cell is the state's θ from Tables 7A and 7B after Bayesian hierarchical "
+        "pooling across states (Meager 2019, Sec. V.A; main priors, no state covariates): posterior mean with its 95% "
+        "interval below. A state whose own θ is noisy is pulled toward the pooled average; a precise state keeps close "
+        "to its own estimate (output/tables/pooling_heterogeneity_states.csv, with each state's weight on the average, "
+        "ω). Pooled average: μ_θ, the average θ across the states. New state: the posterior predictive of θ for a "
+        "state outside the sample, which adds the spread across states to the uncertainty about μ_θ. Blank: no θ "
+        "for that state (Tables 7A and 7B).</p>",
+        "<h2>Table 7E. Heterogeneity per absolute unit of the trait: FAFSA completion</h2>", heterogeneity_table("fcr", "absolute"),
+        "<h2>Table 7F. Heterogeneity per absolute unit of the trait: college enrollment</h2>", heterogeneity_table("enroll", "absolute"),
+        "<p class='note'>Notes: As Tables 7A and 7B, with Z in the same units in every state: θ is how much larger "
+        "the dose × post effect is per unit shown in the Per column (pp: percentage points of students; 1x poverty "
+        "line: neighborhood income one poverty line lower). Z is winsorized at the state's 1st and 99th percentiles "
+        "and centered on the median school across all states. Only traits measured the same way in every state "
+        "(federal files or CCD shares); the free/reduced-price lunch share is not comparable across states and is "
+        "left out. θ assumes the gradient is linear across each state's range of the trait. Pooled in "
+        "output/pooling_summary.html (section 12). * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
         "<h2>Table 8. FAFSA completion in the first covered class (event study) vs. the headline estimate</h2>",
         first_class_table(),
         "<p class='note'>Notes: Headline β: Table 2's main coefficient on dose × post. e = 0 and e = 1: the "

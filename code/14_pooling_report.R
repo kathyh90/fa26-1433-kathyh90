@@ -133,14 +133,17 @@ HET_DIMS <- c(poverty = "Free/reduced-price lunch share", nbhd_poverty = "Neighb
               hispanic = "Hispanic share", el_share = "English-learner share", size = "Enrollment",
               rural = "Rural (vs. not)", charter = "Charter (vs. not)", counselors = "Counselors per 100 students",
               dist_2yr = "Distance to 2-year college", dist_4yr = "Distance to 4-year college")
-ALT_APP_DIMS <- c("hispanic", "el_share")   # likely-undocumented proxies: the alternative-application split
+ABS_UNIT <- c(hispanic = "per 10 pp", el_share = "per 10 pp", nbhd_poverty = "per 1x poverty line",
+              size = "per 500 students", counselors = "per 0.1 per 100 students", dist_2yr = "per 10 km",
+              dist_4yr = "per 10 km")   # one unit of Z in step 15's absolute version (ABSOLUTE_UNITS)
 
 het_table <- function(o) {
-  # Pooled theta by dimension for one outcome (main priors): mu above/below median and per SD,
-  # P(mu > 0), and delta for no-diploma states and (proxies only) alternative-application states.
+  # Pooled b and theta by dimension for one outcome (main priors, no covariates; Meager 2019, Sec. V.A):
+  # median split (b: low group; theta: high minus low, its P(mu > 0) and a new state's predictive),
+  # theta per within-state SD, and theta in absolute units.
   h <- read.csv(het_path)
-  cell <- function(d, v, m, p, col = NULL) {
-    r <- h[h$outcome == o & h$dimension == d & h$version == v & h$model == m & h$parameter == p, ]
+  cell <- function(d, v, t, p, col = NULL) {
+    r <- h[h$outcome == o & h$dimension == d & h$version == v & h$term == t & h$parameter == p, ]
     if (!nrow(r)) return("-")
     if (!is.null(col)) return(formatC(r[[col]], format = "f", digits = 2))
     ci(r)
@@ -149,24 +152,27 @@ het_table <- function(o) {
   out <- data.frame(
     Trait = HET_DIMS[dims],
     States = sapply(dims, function(d) h$n_states[h$outcome == o & h$dimension == d][1]),
-    med = sapply(dims, cell, "median", "no_covariate", "mu"),
-    pgt = sapply(dims, cell, "median", "no_covariate", "mu", "p_gt0"),
-    sd = sapply(dims, cell, "zscore", "no_covariate", "mu"),
-    dnd = sapply(dims, cell, "median", "covariate", "delta"),
-    dalt = sapply(dims, function(d) if (d %in% ALT_APP_DIMS) cell(d, "median", "alt_app", "delta") else "-"),
+    b = sapply(dims, cell, "median", "b", "mu"),
+    med = sapply(dims, cell, "median", "theta", "mu"),
+    pgt = sapply(dims, cell, "median", "theta", "mu", "p_gt0"),
+    new = sapply(dims, cell, "median", "theta", "new_state"),
+    sd = sapply(dims, cell, "zscore", "theta", "mu"),
+    abs = sapply(dims, cell, "absolute", "theta", "mu"),
+    unit = ifelse(dims %in% names(ABS_UNIT), ABS_UNIT[dims], "-"),
     row.names = NULL)
-  names(out)[3:7] <- c(r"---($\mu_\theta$: high vs. low)---", r"---($P(\mu_\theta > 0)$)---", r"---($\mu_\theta$: per SD)---",
-                       r"---($\delta$: no diploma)---", r"---($\delta$: alternative application)---")
+  names(out)[3:9] <- c(r"---($\mu_b$: low group)---", r"---($\mu_\theta$: high vs. low)---", r"---($P(\mu_\theta > 0)$)---",
+                       r"---($\theta$: new state)---", r"---($\mu_\theta$: per SD)---", r"---($\mu_\theta$: absolute)---",
+                       "Absolute unit")
   md_table(out)
 }
 
 het_lines <- function() {
   if (!file.exists(het_path)) return("Not run. See `code/15_heterogeneity.py` and `code/16_pool_heterogeneity.R`.")
-  c(r"---(Within each state, a triple difference adds dose $\times$ post $\times$ $Z_i$ (and class $\times$ $Z_i$) to the common-window specification, where $Z_i$ is a school trait measured in the pre-mandate classes. Its coefficient $\hat\theta_k$ is how much larger the dose effect is in schools above the state's median of the trait (rural, charter: the indicator) than below it, or per within-state SD of the trait. The $\hat\theta_k$ are pooled with the same model and main priors as above, $\hat\theta_k \sim N(\theta_k, \hat s_k^2)$, $\theta_k \sim N(\mu_\theta + \delta x_k, \sigma_\theta^2)$, with $x_k$ = `no_diploma` (covariate model) or $x_k$ = 1 for states with their own aid application for students who cannot file a FAFSA (IL, TX, CA, NY, NJ; shown for the Hispanic and English-learner shares only). Per-state $\hat\theta_k$ are in `output/tables/results_tables.html`, Tables 7A and 7B.)---",
+  c(r"---(Within each state, a triple difference adds dose $\times$ post $\times$ $Z_i$ (and class $\times$ $Z_i$) to the common-window specification, where $Z_i$ is a school trait measured in the pre-mandate classes. $\hat b_k$ is the dose effect at $Z_i = 0$ and $\hat\theta_k$ the additional effect at $Z_i = 1$. Three versions of $Z_i$: above the state's median (rural, charter: the indicator), per within-state SD, and, for traits measured the same way in every state (not the FRL share), absolute units centered on the median school across all states. The two within-state versions measure a school's position in its own state; the absolute version measures the same trait level everywhere. As in Meager (2019, Sec. V.A), $b$ and $\theta$ are pooled with independent parent distributions and no state covariates, $\hat\theta_k \sim N(\theta_k, \hat s_k^2)$, $\theta_k \sim N(\mu_\theta, \sigma_\theta^2)$ (likewise $b$), with the main priors. "New state" is the posterior predictive of $\theta$ for a state outside the sample: the average gradient can be positive while a new state's is uncertain. Each state's shrunk $\theta_k$ is in `output/tables/pooling_heterogeneity_states.csv`; each state's estimates in `output/tables/results_tables.html`: Tables 7A and 7B (own estimates), 7C and 7D (after pooling), 7E and 7F (absolute units).)---",
     "", "Posterior mean [95% interval], main priors:", "",
     "### FAFSA completion", "", het_table("fcr"), "",
     "### College-going", "", het_table("enroll"), "",
-    r"---(Read the FAFSA-completion gradients by size and poverty with care: the dose is built from completion in two of the window's classes, so small schools, whose rates are noisy, have extreme doses that partly revert (mean reversion), and smaller schools tend to be poorer. Neighborhood poverty, which is measured outside the school's own data, shows little gradient. For enrollment, $\delta$ for no-diploma states rests on California alone. With 10 traits $\times$ 2 versions $\times$ 2 outcomes, a few intervals excluding 0 are expected by chance.)---")
+    r"---(Read the FAFSA-completion gradients by size and poverty with care: the dose is built from completion in two of the window's classes, so small schools, whose rates are noisy, have extreme doses that partly revert (mean reversion), and smaller schools tend to be poorer. Neighborhood poverty, which is measured the same way in every state, shows little gradient. The absolute version assumes $\theta$ is linear in the trait across very different ranges (median Hispanic share 2% in some states, over 50% in others). With 10 traits, up to 3 versions and 2 outcomes, a few intervals excluding 0 are expected by chance.)---")
 }
 
 grad_lines <- function() {
@@ -184,7 +190,7 @@ grad_lines <- function() {
                     mu = mapply(g, rows$m, "mu", rows$input), sigma = mapply(g, rows$m, "sigma_beta", rows$input),
                     delta = mapply(g, rows$m, "delta", rows$input), new = mapply(g, rows$m, "new_state", rows$input),
                     row.names = NULL)
-  names(hyp)[3:6] <- c(r"---($\mu$)---", r"---($\sigma_\beta$)---", r"---($\delta$ (no diploma))---", "New state")
+  names(hyp)[3:6] <- c(r"---($\mu$)---", r"---($\sigma_\beta$)---", r"---($\delta$ (completion-only policy))---", "New state")
   d <- st[st$model == "no_covariate", ]; d <- d[order(-d$beta), ]
   sts <- data.frame(State = d$state, est = sprintf("%s (%s)", f3(d$beta), f3(d$se)),
                     pooled = sprintf("%s [%s, %s]", f3(d$beta_k_mean), f3(d$beta_k_q025), f3(d$beta_k_q975)),
@@ -195,7 +201,7 @@ grad_lines <- function() {
   out <- lo[!lo$inside_95, ]
   m <- unique(st[st$model == "no_covariate", c("omega_bar", "lambda_gp")])
   mu <- h[h$input_spec == MAIN_INPUT & h$model == "no_covariate" & h$prior == "main" & h$parameter == "mu", ]
-  c(r"---(Does the mandate change on-time graduation? Each state's $\hat\beta_k$ is the dose $\times$ post coefficient on the school's federal 4-year adjusted cohort graduation rate (0-1; `code/17_graduation.py`, `output/tables/results_tables.html` Table 6), pooled by `code/18_pool_graduation.R`. Its covariate model keeps the single no-diploma indicator (uncentered, so $\mu$ is the diploma-withheld states' average) rather than the joint traits of section 14. Priors use the enrollment scale ($\mu \sim N(0, 0.5^2)$, $\delta \sim N(0, 0.25^2)$, $\sigma_\beta \sim \text{Half-Normal}(0, 0.25)$). Oklahoma publishes no school graduation rate for its window. The graduate counts used as the enrollment denominator are not changed.)---",
+  c(r"---(Does the mandate change on-time graduation? Each state's $\hat\beta_k$ is the dose $\times$ post coefficient on the school's federal 4-year adjusted cohort graduation rate (0-1; `code/17_graduation.py`, `output/tables/results_tables.html` Table 6), pooled by `code/18_pool_graduation.R`. Its covariate model keeps a single indicator, the completion-only policy (uncentered, so $\mu$ is the average of the other states), rather than the joint traits of section 14. Priors use the enrollment scale ($\mu \sim N(0, 0.5^2)$, $\delta \sim N(0, 0.25^2)$, $\sigma_\beta \sim \text{Half-Normal}(0, 0.25)$). Oklahoma publishes no school graduation rate for its window. The graduate counts used as the enrollment denominator are not changed.)---",
     "", "Posterior mean [95% interval], main priors:", "", md_table(hyp), "",
     "State-level pooled effects (common window, no covariate):", "", md_table(sts), "",
     sprintf(r"---(The average effect is small and its interval includes 0 (P($\mu$ > 0) = %s): across states there is no sign that the mandate lowers on-time graduation. The states differ more than their SEs explain ($\bar\omega$ = %s, $\lambda_\beta$ = %s: %s). %s)---",
@@ -226,23 +232,23 @@ baggr_lines <- function() {
                 "2026-11-01, so the main code does not depend on it."), sum(c$match), nrow(c), max(c$max_rhat))
 }
 
-COV_LABEL <- c(mu = "Average effect, mu", no_diploma = "No diploma consequence", alt_app = "Alternative aid application",
+COV_LABEL <- c(mu = "Average effect, mu", completion_only = "Completion-only policy", alt_app = "Alternative aid application",
                lea_assist = "Districts must assist", staff_waiver = "School or district staff can waive",
-               instate_only = "In-state colleges only (nuisance)", sigma_beta = "sigma_beta")
+               sigma_beta = "sigma_beta")
 
 joint_cov_lines <- function() {
   # Joint ridge covariate model (12_aggregation.R joint_covariate_rows): one column per slope prior (tight, main, loose).
   j <- read.csv(file.path(TABLES, "pooling_covariates_joint.csv"))
   sps <- c("tight", "main", "loose")
   sd_of <- function(o, sp) j$slope_sd[j$outcome == o & j$slope_prior == sp][1]
-  keys <- unique(j[, c("outcome", "nuisance", "parameter", "states_x1")])
-  out <- data.frame(Outcome = ifelse(keys$nuisance, paste(OUTCOMES[keys$outcome], "(with nuisance)"), OUTCOMES[keys$outcome]),
+  keys <- unique(j[, c("outcome", "parameter", "states_x1")])
+  out <- data.frame(Outcome = OUTCOMES[keys$outcome],
                     Parameter = COV_LABEL[keys$parameter], `States with z = 1` = ifelse(keys$states_x1 == "", "-", keys$states_x1),
                     check.names = FALSE)
   for (sp in sps) out[[sprintf("%s slope prior", sp)]] <- sapply(seq_len(nrow(keys)), function(i)
-    ci(j[j$outcome == keys$outcome[i] & j$nuisance == keys$nuisance[i] & j$parameter == keys$parameter[i] & j$slope_prior == sp, ]))
+    ci(j[j$outcome == keys$outcome[i] & j$parameter == keys$parameter[i] & j$slope_prior == sp, ]))
   sd_text <- sapply(names(OUTCOMES), function(o) sprintf("%s: %s", OUTCOMES[[o]], paste(sapply(sps, function(sp) sd_of(o, sp)), collapse = ", ")))
-  c(paste0(r"---(The covariate model of sections 2-8. Following Meager (2019, Sec. V.B), every policy trait enters one model with a ridge (independent normal, mean zero) prior on each slope: $\beta_k \sim N(\mu + (Z_k - \bar Z)'\delta, \sigma_\beta^2)$, $\delta_j \sim N(0, s^2)$, common window, main priors on $\mu$ and $\sigma_\beta$. $Z_k$ is centered within each outcome's states, so $\mu$ is the average fitted effect across them. Like every other prior, $s$ is halved for college-going, whose effects are smaller. Slope SD $s$ for the tight, main and loose priors: )---", paste(sd_text, collapse = "; "), r"---(. Both design matrices have full rank. For college-going, the model is also fit with the in-state-only indicator, a data-coverage nuisance rather than a policy trait.)---"),
+  c(paste0(r"---(The covariate model of sections 2-8. Following Meager (2019, Sec. V.B), every policy trait enters one model with a ridge (independent normal, mean zero) prior on each slope: $\beta_k \sim N(\mu + (Z_k - \bar Z)'\delta, \sigma_\beta^2)$, $\delta_j \sim N(0, s^2)$, common window, main priors on $\mu$ and $\sigma_\beta$. $Z_k$ is centered within each outcome's states, so $\mu$ is the average fitted effect across them. Like every other prior, $s$ is halved for college-going, whose effects are smaller. Slope SD $s$ for the tight, main and loose priors: )---", paste(sd_text, collapse = "; "), r"---(. Both design matrices have full rank.)---"),
     "", md_table(out), "",
     r"---(Each $\delta_j$ is the association of trait $j$ with the effect holding the other traits fixed, not a causal effect: states chose their policies and differ in other ways. With 9-11 states the slopes depend on the prior; a slope that shrinks toward 0 as $s$ tightens and grows as it loosens is not pinned down by the data. Like Meager (2019, Sec. V.B), who fixes the penalty and reads only the rank ordering of the coefficient magnitudes, read these slopes for their relative size and sign across the three prior SDs, not their absolute values. All estimates inherit the open pre-trend problem (section 16).)---")
 }
@@ -303,7 +309,7 @@ md_table(data.frame(
                        r"---($\sigma_\tau$)---", r"---($\beta$)---", "covariates"),
   check.names = FALSE)),
 "",
-r"---(The **no-covariate model** sets $\delta = 0$ and is the headline. The **covariate model** (DECISIONS 2026-12-04; Meager 2019, Sec. V.B) fits four policy traits jointly, each 0/1 from `state_mandates.csv`: no diploma consequence, an aid application for students who cannot file a FAFSA, a duty for districts to assist students, and staff who can waive the requirement. For college-going it adds a data-coverage nuisance, a state measure that counts in-state colleges only. $Z_k$ is centered on the pooled states' averages ($\bar Z$), so in both models $\mu$ is the average effect across the pooled states, and $\sigma_\beta$ in the covariate model is the spread the traits leave unexplained. Each slope has a ridge prior (section 5) and is read in section 14.)---",
+r"---(The **no-covariate model** sets $\delta = 0$ and is the headline. The **covariate model** (DECISIONS 2026-12-04; Meager 2019, Sec. V.B) fits four policy traits jointly, each 0/1 from `state_mandates.csv`: the completion-only policy (CA, NY, PA: students must complete the FAFSA, but the diploma is not withheld), an aid application for students who cannot file a FAFSA, a duty for districts to assist students, and staff who can waive the requirement. $Z_k$ is centered on the pooled states' averages ($\bar Z$), so in both models $\mu$ is the average effect across the pooled states, and $\sigma_\beta$ in the covariate model is the spread the traits leave unexplained. Each slope has a ridge prior (section 5) and is read in section 14.)---",
 "",
 "## 3. Estimation window",
 "",
@@ -357,7 +363,7 @@ sprintf(r"---(- **College-going:** the average effect is $\mu$ = %s; the spread 
         length(unique(states$state[states$outcome == "college_enrollment"]))),
 traits_bullet(),
 "",
-r"---(Predicted effects (posterior predictive: draw $\mu$, $\delta$ and $\sigma_\beta$, then a new state's effect from $N(\mu + (Z - \bar Z)'\delta, \sigma_\beta^2)$) for a new state with the pooled states' average traits and for the states without post-mandate data yet, at their own traits (Connecticut: staff can waive; Pennsylvania: no diploma consequence; the nuisance at its average):)---",
+r"---(Predicted effects (posterior predictive: draw $\mu$, $\delta$ and $\sigma_\beta$, then a new state's effect from $N(\mu + (Z - \bar Z)'\delta, \sigma_\beta^2)$) for a new state with the pooled states' average traits and for the states without post-mandate data yet, at their own traits (Connecticut: staff can waive; Pennsylvania: completion-only policy):)---",
 "",
 prediction_table(),
 "",

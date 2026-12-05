@@ -12,14 +12,14 @@
 #   beta_hat_k ~ N(beta_k, se_k^2)       (state estimate, SE treated as known)
 #   beta_k ~ N(mu, sigma_beta^2)                         (no_covariate model)
 #   beta_k ~ N(mu + (Z_k - Zbar)'delta, sigma_beta^2)    (covariate model, COVARIATE_MODEL = "joint", DECISIONS
-#     2026-12-04: the policy traits JOINT_COVARIATES, plus NUISANCE for enrollment, centered within the outcome's
-#     states, so mu is the average fitted effect; Meager 2019, Sec. V.B)
+#     2026-12-04: the policy traits JOINT_COVARIATES, centered within the outcome's states, so mu is the average
+#     fitted effect; Meager 2019, Sec. V.B)
 # mu = hypermean (average effect), sigma_beta = hyper-SD, delta = slopes on the traits.
 # Main priors (weakly informative, on the 0-1 dose scale; all scales halved for enrollment):
 #   mu ~ N(0, 1), sigma_beta ~ Half-Normal(0, 0.5), each slope delta_j ~ N(0, 0.05^2) (ridge, SLOPE_SDS["main"]).
 # Sensitivity: flat mu with uniform(0, 1) sigma_beta (BDA3 default); half-Cauchy(0, 0.05) sigma_beta. The ridge
-# prior on the slopes is kept in every prior set. Step 18 sets COVARIATE_MODEL = "no_diploma": the single,
-# uncentered no-diploma indicator with delta ~ N(0, 0.5^2) (flat in the flat set).
+# prior on the slopes is kept in every prior set. Step 18 sets COVARIATE_MODEL = "completion_only": the
+# single, uncentered completion-only-policy indicator with delta ~ N(0, 0.5^2) (flat in the flat set).
 # The posterior is exact: sigma_beta is drawn from its marginal on a fine grid, then (mu, delta) and
 # beta_k from their normal conditionals (Gelman et al., BDA3 ch. 5). Base R only.
 # Pooling metrics: omega_k = se_k^2 / (sigma_beta^2 + se_k^2) (Meager eq. 6) at the posterior mean of
@@ -30,8 +30,8 @@
 #   pooling_states.csv      each state's estimate, its posterior (shrunk) effect, and pooling metrics (both models)
 #   pooling_loo.csv         leave-one-state-out: predicted effect of the dropped state vs. its estimate
 #   pooling_forest.png      covariate model: state estimates, shrunk effects, each state's fitted center, and mu
-#   pooling_covariates_joint.csv  the covariate model at each slope prior in SLOPE_SDS (tight, main, loose), and
-#                           for enrollment without the nuisance: mu, one slope per covariate, sigma_beta
+#   pooling_covariates_joint.csv  the covariate model at each slope prior in SLOPE_SDS (tight, main, loose):
+#                           mu, one slope per covariate, sigma_beta
 #   pooling_covariates_joint.png  slopes with 95% intervals by outcome and slope prior
 #
 # Run from the repository root:  Rscript code/12_aggregation.R
@@ -70,16 +70,12 @@ MAIN_PRIOR <- "main"
 
 # ---- Inputs --------------------------------------------------------------------------------
 read_estimates <- function(spec = MAIN_INPUT) {
-  # One row per state x outcome from one step-6/8 specification, with the state traits (state_covariates) and
-  # instate_only (1 for an enrollment row whose window counts in-state colleges only; 0 for FAFSA rows).
+  # One row per state x outcome from one step-6/8 specification, with the state traits (state_covariates).
   fs <- read.csv(file.path(OUTPUT, "tables", "first_stage_by_state.csv"))
   rf <- read.csv(file.path(OUTPUT, "tables", "reduced_form_by_state.csv"))
-  win <- unique(rf[rf$spec == spec, c("state", "window")])
   fs <- transform(fs[fs$spec == spec, c("state", "beta", "se")], outcome = "fafsa_completion")
   rf <- transform(rf[rf$spec == spec, c("state", "beta", "se")], outcome = "college_enrollment")
-  est <- merge(merge(rbind(fs, rf), state_covariates(), by = "state", all.x = TRUE), win, by = "state", all.x = TRUE)
-  est$instate_only <- as.integer(est$outcome %in% NUISANCE_OUTCOMES & est$window %in% INSTATE_WINDOWS)
-  est$window <- NULL
+  est <- merge(rbind(fs, rf), state_covariates(), by = "state", all.x = TRUE)
   stopifnot(!anyNA(est[JOINT_COVARIATES]), !anyDuplicated(est[c("state", "outcome")]))
   for (o in unique(est$outcome))
     message(sprintf("%s, %s: %d states (%s)", spec, o, sum(est$outcome == o),
@@ -89,22 +85,17 @@ read_estimates <- function(spec = MAIN_INPUT) {
 }
 
 policy_covariate <- function() {
-  # x_k = 1 when the mandate does not withhold the diploma (CA, NY: LEA requirement; PA).
+  # Completion-only policy: x_k = 1 when the mandate does not withhold the diploma (CA, NY, PA).
   m <- read.csv(POLICY)
-  data.frame(state = m$state, no_diploma = as.integer(m$graduation_consequence == "none"))
+  data.frame(state = m$state, completion_only = as.integer(m$graduation_consequence == "none"))
 }
 
 # Joint covariate model (DECISIONS 2026-12-04): the policy traits fit together, each slope ~ N(0, slope_sd^2)
 # (Bayesian ridge). SLOPE_SDS are on the FAFSA scale and, like every other prior, multiplied by OUTCOME_SCALE
-# (halved for enrollment); "main" is the main prior, "tight" and "loose" are sensitivity checks. NUISANCE is a
-# data-coverage indicator fit only for NUISANCE_OUTCOMES, with and without, because it is not a policy dimension.
-JOINT_COVARIATES <- c("no_diploma", "alt_app", "lea_assist", "staff_waiver")
-NUISANCE         <- "instate_only"
-NUISANCE_OUTCOMES <- "college_enrollment"
+# (halved for enrollment); "main" is the main prior, "tight" and "loose" are sensitivity checks.
+JOINT_COVARIATES <- c("completion_only", "alt_app", "lea_assist", "staff_waiver")
 SLOPE_SDS        <- c(tight = 0.025, main = 0.05, loose = 0.10)
-COVARIATE_MODEL  <- "joint"   # covariate model of hyper_rows/state_rows; 18_pool_graduation.R sets "no_diploma"
-# Enrollment windows that count in-state colleges only (codebook `window`).
-INSTATE_WINDOWS <- c("al_fall_public_instate", "tx_fall_texas", "ok_year_after_instate")
+COVARIATE_MODEL  <- "joint"   # covariate model of hyper_rows/state_rows; 18_pool_graduation.R sets "completion_only"
 
 staff_waives <- function(waiver_by) {
   # Same rule as 10_export_tables.waiver_tier's 'School or district staff' tier: school or district staff can
@@ -117,11 +108,12 @@ staff_waives <- function(waiver_by) {
 }
 
 state_covariates <- function() {
-  # State traits from state_mandates.csv, each 0/1: no_diploma; alt_app (own aid application for students who
+  # State traits from state_mandates.csv, each 0/1: completion_only (completion-only policy: the mandate does
+  # not withhold the diploma; CA, NY, PA); alt_app (own aid application for students who
   # cannot file a FAFSA, not a citizens-only one); lea_assist (districts must assist students to file);
   # staff_waiver (school or district staff can waive; staff_waives).
   m <- read.csv(POLICY)
-  data.frame(state = m$state, no_diploma = as.integer(m$graduation_consequence == "none"),
+  data.frame(state = m$state, completion_only = as.integer(m$graduation_consequence == "none"),
              alt_app = as.integer(!grepl("^none", m$alternative_application) & !grepl("citizens", m$alternative_application)),
              lea_assist = as.integer(m$lea_support == "assist"),
              staff_waiver = as.integer(staff_waives(m$waiver_by)))
@@ -178,28 +170,27 @@ summarise <- function(draws) {
 cov_design <- function(d, o, slope_sd = SLOPE_SDS[["main"]]) {
   # The covariate model for one outcome's states d (COVARIATE_MODEL): its traits `vars`, the values subtracted
   # from them (`center`), and the ridge prior SD of each slope (NULL = the prior set's delta prior).
-  #   "joint":      JOINT_COVARIATES (+ NUISANCE for NUISANCE_OUTCOMES), centered on their means in d,
-  #                 slope SD = slope_sd x OUTCOME_SCALE (halved for enrollment like every other prior).
-  #   "no_diploma": no_diploma alone, uncentered (mu = diploma-withheld states); NULL if it does not vary.
-  if (COVARIATE_MODEL == "no_diploma") {
-    if (length(unique(d$no_diploma)) < 2) return(NULL)
-    return(list(vars = "no_diploma", center = c(no_diploma = 0), slope_sd = NULL))
+  #   "joint":             JOINT_COVARIATES, centered on their means in d,
+  #                        slope SD = slope_sd x OUTCOME_SCALE (halved for enrollment like every other prior).
+  #   "completion_only": completion_only alone, uncentered (mu = states with completion_only = 0);
+  #                        NULL if it does not vary.
+  if (COVARIATE_MODEL == "completion_only") {
+    if (length(unique(d$completion_only)) < 2) return(NULL)
+    return(list(vars = "completion_only", center = c(completion_only = 0), slope_sd = NULL))
   }
-  vars <- c(JOINT_COVARIATES, if (o %in% NUISANCE_OUTCOMES) NUISANCE)
+  vars <- JOINT_COVARIATES
   list(vars = vars, center = colMeans(d[vars]), slope_sd = slope_sd * OUTCOME_SCALE[[o]])
 }
 
 cov_x <- function(cd, z) {
-  # Design matrix (intercept, centered traits) for the rows of z; a trait missing from z (the nuisance for a
-  # holdout state) is set to its center, so it does not shift the prediction.
-  for (v in setdiff(cd$vars, names(z))) z[[v]] <- cd$center[[v]]
+  # Design matrix (intercept, centered traits) for the rows of z.
   X <- cbind(mu = 1, sweep(as.matrix(z[cd$vars]), 2, cd$center))
   colnames(X) <- c("mu", cd$vars)
   X
 }
 
 cov_prior <- function(prior, cd) {
-  # The prior set with the ridge prior SD on every slope (joint model); unchanged for the no-diploma model.
+  # The prior set with the ridge prior SD on every slope (joint model); unchanged for the single-covariate model.
   if (!is.null(cd$slope_sd)) prior$b_sd <- c(prior$b_sd[1], rep(cd$slope_sd, length(cd$vars)))
   prior
 }
@@ -221,7 +212,7 @@ fit_model <- function(d, o, cov, prior_name) {
 # ---- Runs ----------------------------------------------------------------------------------
 hyper_rows <- function(est, priors = names(prior_sets(1))) {
   # mu, slopes, sigma_beta, and predictive effects for each outcome x model x prior. The new state has the
-  # average traits of the pooled states (joint model) or a withheld diploma (no-diploma model).
+  # average traits of the pooled states (joint model) or completion_only = 0 (single-covariate model).
   out <- list()
   holdout <- state_covariates()
   holdout <- holdout[holdout$state %in% HOLDOUT, ]
@@ -247,7 +238,7 @@ state_rows <- function(est) {
   # Each state's estimate, its shrunk posterior effect, and pooling metrics (main prior), for both models.
   # In the covariate model, states are pulled toward their own fitted center mu + (Z_k - Zbar)'delta (spec eq. 6).
   out <- list()
-  traits <- intersect(c(JOINT_COVARIATES, NUISANCE), setdiff(names(est), "no_diploma"))   # none in step 18
+  traits <- intersect(JOINT_COVARIATES, setdiff(names(est), "completion_only"))   # none in step 18
   for (o in unique(est$outcome)) for (cov in c(FALSE, TRUE)) {
     d <- est[est$outcome == o, ]
     m <- fit_model(d, o, cov, MAIN_PRIOR)
@@ -258,7 +249,7 @@ state_rows <- function(est) {
     center <- fit$b %*% t(m$X)                             # draws of each state's center
     out[[length(out) + 1]] <- cbind(data.frame(
       input_spec = attr(est, "spec"), outcome = o, model = if (cov) "covariate" else "no_covariate", state = d$state,
-      no_diploma = d$no_diploma), d[traits], data.frame(beta = d$beta, se = d$se, center_mean = colMeans(center),
+      completion_only = d$completion_only), d[traits], data.frame(beta = d$beta, se = d$se, center_mean = colMeans(center),
       center_q025 = apply(center, 2, quantile, 0.025), center_q975 = apply(center, 2, quantile, 0.975),
       beta_k_mean = s[, "mean"], beta_k_q025 = s[, "q025"], beta_k_q975 = s[, "q975"],
       omega_k = omega, omega_bar = mean(omega), lambda_gp = gelman_pardoe(fit, m$X)), row.names = NULL)
@@ -292,16 +283,15 @@ loo_rows <- function(est) {
 }
 
 joint_covariate_rows <- function(est, slope_sds = SLOPE_SDS) {
-  # The covariate model (Meager 2019, Sec. V.B; cov_design) at each slope prior in slope_sds, and for enrollment
-  # also without the NUISANCE indicator: beta_k ~ N(mu + (Z_k - Zbar)'delta, sigma_beta^2), main prior on mu and
+  # The covariate model (Meager 2019, Sec. V.B; cov_design) at each slope prior in slope_sds:
+  # beta_k ~ N(mu + (Z_k - Zbar)'delta, sigma_beta^2), main prior on mu and
   # sigma_beta, delta_j ~ N(0, slope_sd^2) independently (ridge). delta_j is the association holding the other
   # traits fixed, not a causal effect.
   out <- list()
   for (o in unique(est$outcome)) {
     d <- est[est$outcome == o, ]
-    for (nuis in c(FALSE, if (o %in% NUISANCE_OUTCOMES) TRUE)) for (sp in names(slope_sds)) {
+    for (sp in names(slope_sds)) {
       cd <- cov_design(d, o, slope_sds[[sp]])
-      cd$vars <- setdiff(cd$vars, if (!nuis) NUISANCE); cd$center <- cd$center[cd$vars]
       X <- cov_x(cd, d)
       stopifnot(qr(X)$rank == ncol(X))
       fit <- fit_pool(d$beta, d$se, X, cov_prior(prior_sets(OUTCOME_SCALE[[o]])[[MAIN_PRIOR]], cd))
@@ -310,7 +300,7 @@ joint_covariate_rows <- function(est, slope_sds = SLOPE_SDS) {
       omega <- d$se^2 / (mean(fit$sigma_beta^2) + d$se^2)
       for (nm in names(par))
         out[[length(out) + 1]] <- data.frame(
-          input_spec = attr(est, "spec"), outcome = o, slope_prior = sp, slope_sd = cd$slope_sd, nuisance = nuis,
+          input_spec = attr(est, "spec"), outcome = o, slope_prior = sp, slope_sd = cd$slope_sd,
           n_states = nrow(d), parameter = nm,
           states_x1 = if (nm %in% cd$vars) paste(sort(d$state[d[[nm]] == 1]), collapse = " ") else "",
           t(summarise(par[[nm]])), omega_bar = mean(omega), lambda_gp = gelman_pardoe(fit, X))
@@ -325,9 +315,8 @@ INK_2  <- "#666666"
 BLUE   <- "#257de0"
 RAMP_3 <- c(tight = "#84b9f3", main = "#2370cd", loose = "#0e3d7e")
 OUTCOME_LABEL <- c(fafsa_completion = "FAFSA completion", college_enrollment = "College-going")
-TRAIT_LABEL <- c(no_diploma = "No diploma consequence", alt_app = "Alternative aid application",
-                 lea_assist = "Districts must assist", staff_waiver = "Staff can waive",
-                 instate_only = "In-state colleges only\n(nuisance)")
+TRAIT_LABEL <- c(completion_only = "Completion-only policy", alt_app = "Alternative aid application",
+                 lea_assist = "Districts must assist", staff_waiver = "Staff can waive")
 
 legend_below <- function(...) {
   # A one-row legend centered below every panel of the current figure.
@@ -366,12 +355,12 @@ forest_plot <- function(states, hyper, path) {
 }
 
 coef_plot <- function(joint, path) {
-  # Covariate model slopes (with the nuisance for enrollment) with 95% intervals: one panel per outcome, one row
+  # Covariate model slopes with 95% intervals: one panel per outcome, one row
   # per trait, one point per slope prior (tight, main, loose; SDs halved for enrollment).
   png(path, width = 1800, height = 900, res = 150)
   op <- par(mfrow = c(1, 2), mar = c(4, 12, 3.5, 1), oma = c(2.5, 0, 0, 0))
   for (o in unique(joint$outcome)) {
-    d <- joint[joint$outcome == o & joint$nuisance == (o %in% NUISANCE_OUTCOMES) & joint$parameter %in% names(TRAIT_LABEL), ]
+    d <- joint[joint$outcome == o & joint$parameter %in% names(TRAIT_LABEL), ]
     traits <- rev(intersect(names(TRAIT_LABEL), d$parameter))
     off <- c(tight = 0.22, main = 0, loose = -0.22)
     y <- match(d$parameter, traits) + off[d$slope_prior]
@@ -411,6 +400,6 @@ if (sys.nframe() == 0L) {
   joint <- joint_covariate_rows(est)
   write.csv(joint, file.path(OUTPUT, "tables", "pooling_covariates_joint.csv"), row.names = FALSE)
   coef_plot(joint, file.path(OUTPUT, "figures", "pooling_covariates_joint.png"))
-  print(joint[joint$slope_prior == "main", c("outcome", "nuisance", "parameter", "mean", "q025", "q975", "p_gt0")],
+  print(joint[joint$slope_prior == "main", c("outcome", "parameter", "mean", "q025", "q975", "p_gt0")],
         row.names = FALSE, digits = 3)
 }

@@ -9,11 +9,14 @@ trait Z (fixed per school, measured in the sample's pre-mandate classes):
 with the spec's controls, weights, and school-clustered SEs (steps 6 and 8).
 The class x Z terms let high- and low-Z schools follow different statewide
 trends, so theta compares the dose effect across Z at the same dose, not the
-groups' trends. Z is defined within each state's sample (levels differ by state):
-  median  1 if the school is above the state median (rural: the rural indicator)
-  zscore  (Z - state mean) / state SD, Z winsorized at the state's 1st/99th percentiles
-          (not for binary traits)
-so b is the effect at Z = 0 (low group, or the state mean) and b + theta at Z = 1.
+groups' trends. Versions of Z (DECISIONS 2026-12-04, heterogeneity as in Meager 2019, Sec. V.A):
+  median    1 if the school is above the state median (rural, charter: the indicator)   within-state
+  zscore    (Z - state mean) / state SD, Z winsorized at the state's 1st/99th percentiles  within-state
+            (not for binary traits)
+  absolute  (Z - common center) / ABSOLUTE_UNITS[trait], same winsorizing; only for traits measured
+            the same way in every state (not FRL poverty); the center is the median school across all
+            states' first-stage samples, so b and theta mean the same Z in every state
+so b is the effect at Z = 0 (low group, the state mean, or the common center) and b + theta at Z = 1.
 
 Traits from the panel (pre-mandate classes of the sample, school mean; DECISIONS 2026-11-19):
   poverty   share_frl                   rural    NCES locale 41-43 (any pre class)
@@ -83,6 +86,17 @@ TRAITS = {
 }
 EXTERNAL = ["nbhd_poverty", "counselors", "el_share", "dist_2yr", "dist_4yr"]
 BINARY = {"rural", "charter"}
+# One unit of Z in the absolute version, in the trait's levels. FRL poverty is left out: community
+# eligibility and direct certification make the FRL share incomparable across states.
+ABSOLUTE_UNITS = {
+    "hispanic": 0.10,       # 10 percentage points of Hispanic students
+    "el_share": 0.10,       # 10 percentage points of English learners
+    "nbhd_poverty": 100,    # neighborhood income 1x the poverty line lower (IPR in percent)
+    "size": 500,            # 500 more students
+    "counselors": 0.1,      # 0.1 more counselor FTE per 100 students (1 per 1,000)
+    "dist_2yr": 10,         # 10 km farther from a public 2-year college
+    "dist_4yr": 10,         # 10 km farther from a public 4-year college
+}
 
 
 # ---- Traits from federal files -------------------------------------------------------------
@@ -216,12 +230,26 @@ def school_traits(d, ext):
     return t.join(ext.set_index("school_id")[EXTERNAL], how="left")
 
 
-def group_var(z, dim, version):
-    """Z for the regression: above-median indicator (rural: itself) or within-state z-score."""
+def versions(dim):
+    """Versions of Z run for a trait: binary traits are absolute already, so median only."""
+    return ["median"] if dim in BINARY else ["median", "zscore"] + (["absolute"] if dim in ABSOLUTE_UNITS else [])
+
+
+def group_var(z, dim, version, center=None):
+    """Z for the regression: above-median indicator (binary traits: itself), within-state z-score, or
+    absolute units from a common center (center: the trait's cross-state center, from common_centers)."""
     if version == "median":
         return z if dim in BINARY else (z > z.median()).astype(float)
     z = z.clip(z.quantile(0.01), z.quantile(0.99))     # winsorized within the state, so outliers do not set the scale
+    if version == "absolute":
+        return (z - center) / ABSOLUTE_UNITS[dim]
     return (z - z.mean()) / z.std()
+
+
+def common_centers(traits):
+    """Each absolute trait's center: the median school across all states' first-stage samples."""
+    allt = pd.concat(traits)
+    return {dim: allt[dim].median() for dim in ABSOLUTE_UNITS}
 
 
 def triple_diff(d, controls, y, zcol):
@@ -252,20 +280,26 @@ def main():
     df["share_hispanic"] = df["share_hispanic"].astype(float)
     ext = external_traits(df)
     rows, pre_rows = [], []
+    # First pass: each state's samples and school traits, so the absolute version has a common center.
+    states = {}
     for st in [s for s in STUDY_STATES if s not in rf.fs.EXCLUDE_STATES]:
         samples, controls = state_samples(df, st)
-        for y in OUTCOMES:
-            d = samples[y]
-            if d is None or d["school_id"].nunique() < 2 * MIN_GROUP:
-                continue
-            traits = school_traits(d, ext[ext["state"] == st])
+        keep = {y: samples[y] for y in OUTCOMES
+                if samples[y] is not None and samples[y]["school_id"].nunique() >= 2 * MIN_GROUP}
+        states[st] = (keep, controls, {y: school_traits(d, ext[ext["state"] == st]) for y, d in keep.items()})
+    centers = common_centers([t["fcr"] for _, _, t in states.values() if "fcr" in t])
+    print("Absolute-version centers (median school, all states): "
+          + ", ".join(f"{k} {v:.3g}" for k, v in centers.items()))
+    for st, (keep, controls, traits_by) in states.items():
+        for y, d in keep.items():
+            traits = traits_by[y]
             print(f"  {st} {y}: {len(d):,} rows, {len(traits):,} schools ({HET_SPEC})")
             for dim in [*TRAITS, *EXTERNAL]:
                 z = traits[dim].dropna()
                 if z.nunique() < 2:
                     continue
-                for version in ["median"] if dim in BINARY else ["median", "zscore"]:
-                    zv = group_var(z, dim, version).rename("z")
+                for version in versions(dim):
+                    zv = group_var(z, dim, version, centers.get(dim)).rename("z")
                     if version == "median" and min((zv == 1).sum(), (zv == 0).sum()) < MIN_GROUP:
                         print(f"    {dim} {version}: fewer than {MIN_GROUP} schools in a group; skipped")
                         continue
@@ -276,6 +310,7 @@ def main():
                                  "n_schools": dd["school_id"].nunique(),
                                  "n_high": int((zv == 1).sum()) if version == "median" else np.nan,
                                  "z_median": z.median(), "z_mean": z.mean(), "z_sd": z.std(),
+                                 "z_center": centers[dim] if version == "absolute" else np.nan,
                                  "classes": f"{dd['class_year'].min()}-{dd['class_year'].max()}"})
                     print(f"    {dim} {version}: {len(d['school_id'].unique()):,} -> {dd['school_id'].nunique():,} "
                           f"schools with Z; theta {r['theta']:.3f} (SE {r['theta_se']:.3f})")

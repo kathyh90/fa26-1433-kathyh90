@@ -3,7 +3,7 @@
 #
 # Input: output/tables/graduation_by_state.csv, the dose x post coefficient on the federal 4-year ACGR
 #   (0-1) per state, common window (main input) and Deneault's window (sensitivity).
-# Model, states k:  beta_hat_k ~ N(beta_k, se_k^2),  beta_k ~ N(mu + delta * no_diploma_k, sigma_beta^2),
+# Model, states k:  beta_hat_k ~ N(beta_k, se_k^2),  beta_k ~ N(mu + delta * completion_only_k, sigma_beta^2),
 #   no_covariate (delta = 0) and covariate (CA, NY = 1) models, all three prior sets of step 12.
 # Prior scale: the enrollment scale (0.5), since a graduation effect, like an enrollment effect, is a
 #   downstream share of the FAFSA effect on a rate near its ceiling (mean pre-mandate ACGR about 0.9).
@@ -16,14 +16,14 @@ source(file.path(dirname(normalizePath(sub("^--file=", "", grep("^--file=", comm
                  "12_aggregation.R"))   # functions and paths only
 set.seed(20261120)
 OUTCOME_SCALE[["graduation"]] <- OUTCOME_SCALE[["college_enrollment"]]
-COVARIATE_MODEL <- "no_diploma"   # step 12's functions with the single no-diploma covariate (not the joint model)
+COVARIATE_MODEL <- "completion_only"   # step 12's functions with the single completion-only-policy covariate (not the joint model)
 
 read_graduation <- function(spec = MAIN_INPUT) {
   # One row per state from one step-17 specification, with the policy covariate.
   g <- read.csv(file.path(OUTPUT, "tables", "graduation_by_state.csv"))
   est <- merge(transform(g[g$spec == spec, c("state", "beta", "se")], outcome = "graduation"),
                policy_covariate(), by = "state", all.x = TRUE)
-  stopifnot(!anyNA(est$no_diploma), !anyDuplicated(est$state))
+  stopifnot(!anyNA(est$completion_only), !anyDuplicated(est$state))
   message(sprintf("%s, graduation: %d states (%s)", spec, nrow(est), paste(sort(est$state), collapse = " ")))
   attr(est, "spec") <- spec
   est
