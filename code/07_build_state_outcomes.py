@@ -13,8 +13,7 @@ docs/source-notes.md):
                      (full-time, degree-seeking, fall) and within-two-years rates are kept
   TX  tx_fall_texas  enrolled the fall after graduation at a Texas public or
                      private college (THECB; no out-of-state colleges); 'not
-                     trackable' graduates count as not enrolled (the share of
-                     trackable graduates is kept as pct_enrolled_trackable)
+                     trackable' graduates count as not enrolled
   CA  ca_12m_any     enrolled at any U.S. college within 12 months of completing
                      high school (CDE, NSC); denominator = high school
                      completers (graduates plus non-graduate completers)
@@ -72,7 +71,7 @@ Usage (from the repository root):
 import pandas as pd
 
 from config import DERIVED
-from state_files import (NJ_CCD_KEY, nj_acgr_graduates, nj_postsecondary, ny_postsecondary, OK_CCD_KEY, ok_college_going, ne_ccpe_continuation, ne_college_going, nh_code, nh_postsecondary, in_college_going, ca_college_going, tx_thecb_enrollment, AL_CCD_KEY, LA_ALIASES, MD_ALIASES, MD_CCD_KEY, al_ache_enrollment, md_college_enrollment, ccd_codes, il_code, il_college_enrollment,
+from state_files import (NJ_CCD_KEY, nj_acgr_graduates, nj_postsecondary, ny_grad_federal, ny_postsecondary, OK_CCD_KEY, ok_college_going, ne_ccpe_continuation, ne_college_going, nh_code, nh_postsecondary, in_college_going, ca_college_going, tx_thecb_enrollment, AL_CCD_KEY, LA_ALIASES, MD_ALIASES, MD_CCD_KEY, al_ache_enrollment, md_college_enrollment, ccd_codes, il_code, il_college_enrollment,
                          la_college_enrollment, la_grad_rates, link, midpoint)
 
 OUT = DERIVED / "state_outcomes.parquet"
@@ -198,15 +197,13 @@ def maryland(ccd):
 
 def texas(ccd):
     """Texas, classes 2019-2024: THECB counts for high schools with more than 25
-    graduates. Denominator: all graduates (decision 2026-11-01); the share of
-    trackable graduates (excluding non-standard IDs) is the robustness version."""
+    graduates. Denominator: all graduates, including 'not trackable' ones (decisions
+    2026-11-01 and 2026-12-04)."""
     d = tx_thecb_enrollment()
     print(f"  TX THECB: {len(d):,} school rows read, classes {d['class_year'].min()}-{d['class_year'].max()}")
     d = linked("TX", d, ccd, "TX THECB")
     d["pct_enrolled"] = 100 * d["enrolled"] / d["graduates"]
-    d["pct_enrolled_trackable"] = 100 * d["enrolled"] / (d["graduates"] - d["not_trackable"])
-    for c in ("pct_enrolled", "pct_enrolled_trackable"):
-        d[f"{c}_bound"] = ""
+    d["pct_enrolled_bound"] = ""
     return d.assign(state="TX", window="tx_fall_texas")
 
 
@@ -284,11 +281,45 @@ def new_york(ccd):
     """New York, classes 2021-2024 (no post-period class yet: the first covered
     class is 2025): NYSED counts of graduates and of those enrolled at any college
     within 16 months, with New York public / private / out-of-state and 2- / 4-year
-    counts. Read from the Report Card Access databases (about a minute)."""
+    counts. Read from the Report Card Access databases (about a minute).
+    `cohort_graduates` = 4-year Total Cohort graduates as of August from NYSED's
+    graduation-rate databases (state_files.ny_grad_federal; classes 2015, 2017,
+    2019-2025), outer-joined by class and BEDS code: the FAFSA graduate denominator
+    (step 8), the same kind of count as New Jersey's, available for the post-mandate
+    class 2025, which the Report Card does not have yet. Rows with cohort graduates
+    but no rate are kept for the graduate-denominator first stage."""
     d = ny_postsecondary()
     print(f"  NY Report Card postsecondary: {len(d):,} school rows read, classes {d['class_year'].min()}-{d['class_year'].max()}")
-    d = linked("NY", d, ccd, "NY Report Card")
-    return d.assign(state="NY", window="ny_16m_any")
+    g = ny_grad_federal()[["class_year", "code", "name", "graduates", "file"]].dropna(subset=["graduates"])
+    print(f"  NY graduation-rate databases: {len(g):,} school rows with cohort graduates, classes "
+          f"{sorted(int(y) for y in g['class_year'].unique())}")
+    n0 = len(d)
+    d = d.merge(g.rename(columns={"graduates": "cohort_graduates", "name": "name_grad", "file": "file_grad"}),
+                on=["class_year", "code"], how="outer", validate="1:1", indicator=True)
+    print(f"  outer join on class x code: {n0:,} report card rows + {len(g):,} cohort rows -> {len(d):,} rows "
+          f"(both {(d['_merge'] == 'both').sum():,}; report card only {(d['_merge'] == 'left_only').sum():,}; "
+          f"cohort only {(d['_merge'] == 'right_only').sum():,}, classes before 2021 and 2025)")
+    d["name"] = d["name"].fillna(d.pop("name_grad"))
+    d["file"] = d["file"].fillna(d.pop("file_grad"))
+    d = linked("NY", d.drop(columns="_merge"), ccd, "NY Report Card + cohort graduates")
+    return combine_split_schools(d).assign(state="NY", window="ny_16m_any")
+
+
+def combine_split_schools(d):
+    """One row per class x CCD school: charter BEDS codes change between years (the
+    district segment), so the Report Card (newest code) and the graduation-rate file
+    (that year's code) can list one school under two codes that link to the same
+    school_id. Such rows are combined, each column taking the Report Card row's value
+    where it has one, else the cohort row's. Unlinked rows are kept as they are."""
+    has = d["school_id"].notna()
+    dup = has & d.duplicated(["class_year", "school_id"], keep=False)
+    if not dup.any():
+        return d
+    rows = d[dup].sort_values("graduates", na_position="last")   # Report Card row (has graduates) first
+    combined = rows.groupby(["class_year", "school_id"], as_index=False).first()
+    print(f"  combined {dup.sum()} rows into {len(combined)}: one school under two BEDS codes in a class "
+          f"(charter code changes); {len(d):,} rows -> {len(d) - dup.sum() + len(combined):,}")
+    return pd.concat([d[~dup], combined[d.columns]], ignore_index=True)
 
 
 def new_jersey(ccd):

@@ -46,6 +46,15 @@ Raw data are not in Git. Obtain them first:
    - Several CCD Membership zips use Deflate64 compression, which Python's `zipfile` cannot read; extract them with `unzip` or another tool that supports it.
 2. `bash run.sh` then rewrites the source catalog (no downloads) and runs every step from the saved raw files: steps 1–8 (clean FSA, link FSA school codes, build the FSA school panel, build the CCD school panel, build the policy timing and analysis panel, estimate the first stage, build the state college-going outcomes, merge them and estimate the reduced form), the state-file coverage review, summary statistics, event studies, pooling, heterogeneity, graduation, the HTML reports, and the tests. Every table in `output/` is regenerated. `code/README.md` lists each script's inputs and outputs.
 
+### Linking state school files to CCD
+
+State outcome and graduate-count files are joined to the CCD school panel by each state's own school ID where the file has one (`code/state_files.py`, `link`), and by name otherwise (`name_codes`). Details and match rates per state are in `docs/source-notes.md` (each state's "School ID" row and "Linking" note); the coverage review is `output/tables/state_file_review.csv`.
+
+| Linked by | States |
+|---|---|
+| State school ID = CCD `ST_SCHID` | LA, IL, AL, TX, CA, NH, NY, NJ |
+| Name, within area | NE (county + district code + name), OK (county + name), IN (name + city; the 2024 file's IDOE numbers carried to earlier years by exact name), MD (district + name, 5 hand-checked aliases; excluded from the analysis) |
+
 ## Repository structure
 
 | Directory | Purpose |

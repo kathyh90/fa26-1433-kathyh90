@@ -938,7 +938,7 @@ class TestStateOutcomes:
         assert md["pct_enrolled"].dropna().between(0, 100).all() and md["school_id"].notna().mean() > 0.95
         tx = d[d["state"] == "TX"]
         assert set(tx["window"]) == {"tx_fall_texas"} and tx["class_year"].min() == 2019
-        assert (tx["pct_enrolled"] <= tx["pct_enrolled_trackable"]).all() and tx["school_id"].notna().all()
+        assert "pct_enrolled_trackable" not in tx.columns and tx["school_id"].notna().all()   # dropped 2026-12-04
         ca = d[d["state"] == "CA"]
         assert set(ca["window"]) == {"ca_12m_any"} and ca["class_year"].min() == 2015
         assert not ca["code"].isin(["0000000", "0000001"]).any() and ca["school_id"].notna().mean() > 0.98
@@ -1175,6 +1175,30 @@ class TestExportTables:
         pol = pd.read_csv(export_tables.POLICY)
         assert set(tables["Table 9"]["State"]) == {export_tables.STATE_NAMES[s] for s in pol["state"]}
         assert set(pol["lea_support"]) <= set(export_tables.LEA_SUPPORT)   # every support category has a label
+
+    @needs(export_tables.OUT, "10_export_tables.py")
+    def test_appendix_tables(self):
+        """Table A1 has a row per state in event_study_pretrends.csv; A3 a row per pooling fit with the headline
+        cell matching pooling_hyper.csv; A4 a row per joint-model parameter; A5 a row per left-out state with
+        a † exactly where the estimate is outside its leave-one-out interval."""
+        html = export_tables.OUT.read_text(encoding="utf-8")
+        tables = {h.split(".")[0]: pd.read_html(StringIO(t))[0]
+                  for h, t in re.findall(r"<h2>(.*?)</h2>(<table>.*?</table>)", html)}
+        names = export_tables.STATE_NAMES
+        pt = pd.read_csv(export_tables.TABLES / "event_study_pretrends.csv")
+        assert set(tables["Table A1"]["State"]) == {names[s] for s in pt["state"]}
+        a3 = tables["Table A3"]
+        assert len(a3) == len(export_tables.POOL_FITS)
+        mu = pd.read_csv(export_tables.TABLES / "pooling_hyper.csv").query(
+            "input_spec == 'common_window' and model == 'no_covariate' and prior == 'main' "
+            "and outcome == 'fafsa_completion' and parameter == 'mu'")["mean"].iloc[0]
+        assert a3.iloc[0]["FAFSA completion: μ"].startswith(f"{mu:.3f}")
+        assert len(tables["Table A4"]) == len(export_tables.JOINT_PARAMS)
+        loo = pd.read_csv(export_tables.TABLES / "pooling_loo.csv").query(
+            "input_spec == 'common_window' and outcome == 'fafsa_completion'").set_index("dropped")
+        a5 = tables["Table A5"].set_index("State")
+        for st, r in loo.iterrows():
+            assert ("†" in a5.loc[names[st], "FAFSA completion: predicted"]) == (not r.inside_95)
 
 
 # --- code/11_event_study.py: event study and pre-trend tests -------------------

@@ -3,7 +3,8 @@
 Tables 1A and 1B: summary statistics of the first-stage and reduced-form samples by state (step 9).
 Table 2: first stage by state (step 6).
 Table 3: reduced form by state, with the first stage on the same sample (step 8).
-Table 4: graduate-denominator specification vs. the baseline, same schools (step 8).
+Table 4: graduate-denominator specification vs. the baseline, same schools, with the
+         graduate-ratio dose test in the notes (step 8).
 Table 5: dose moved off the COVID (2020, 2021) and 2024 classes vs. the baseline
          dose, with pre-trend tests (steps 6, 8, 11).
 Table 6: graduation outcome (federal 4-year ACGR) on dose x post, with pre-trend tests
@@ -18,6 +19,13 @@ Table 8: FAFSA completion in the first covered class (event-study e = 0, relativ
          e = -1) next to the headline beta, each also scaled by the mean dose (steps 6, 11).
 Table 9: mandate design and waiver strictness by state (data/policy/state_mandates.csv),
          with the headline beta and e = 0 coefficient.
+Appendix (robustness and sensitivity checks not already in Tables 2-6):
+Table A1: event-study pre-trend p-values by state, outcome, denominator and test (step 11).
+Tables A2A, A2B: pre-trend p-values for the low- and high-trait groups of the heterogeneity
+         analysis (step 15).
+Table A3: pooled mu and sigma_beta by input window, covariate model and prior set (steps 12, 18).
+Table A4: joint policy-trait pooling model at the tight, main and loose slope priors (step 12).
+Table A5: leave-one-state-out predictions vs. each state's estimate (steps 12, 18).
 
 Coefficients show the standard error (clustered by school) below them in
 parentheses; * p<0.10, ** p<0.05, *** p<0.01. The HTML uploads to Google Drive
@@ -31,6 +39,7 @@ Usage (from the repository root):
 
 import html
 
+import numpy as np
 import pandas as pd
 from scipy import stats
 
@@ -198,6 +207,45 @@ def grad_table():
                        "Schools", "Classes"], rows)
 
 
+def grad_fs_only_note():
+    """Table 4 note: states with a graduate-denominator first stage (first_stage_grad_by_state.csv) but no
+    reduced form yet, with that first stage next to the baseline (main) first stage."""
+    g = pd.read_csv(TABLES / "first_stage_grad_by_state.csv").set_index("state")
+    fs = pd.read_csv(TABLES / "first_stage_by_state.csv").query("spec == 'main'").set_index("state")
+    rf = set(pd.read_csv(TABLES / "reduced_form_by_state.csv").query("spec == 'grad_denom'")["state"])
+    only = [s for s in STUDY_STATES if s in g.index and s not in rf]
+    if not only:
+        return ""
+    cells = "; ".join(f"{STATE_NAMES[s]} {g.loc[s, 'beta']:.3f} (SE {g.loc[s, 'se']:.3f}, {g.loc[s, 'n_schools']:,} schools) "
+                      f"vs. {fs.loc[s, 'beta']:.3f} (SE {fs.loc[s, 'se']:.3f}, {fs.loc[s, 'n_schools']:,}) with grade 12"
+                      for s in only)
+    return (f"First stage only, no post-mandate outcome yet (graduates vs. grade-12 denominator, main specification; "
+            f"first_stage_grad_by_state.csv): {cells}. ")
+
+
+def grad_ratio_note():
+    """Table 4 note: does the graduate count respond to the mandate by dose? States where the main
+    specification with y = graduates ÷ grade-12 enrollment (step 8, graduate_ratio_dose_test.csv) has a
+    coefficient significant at 5%, untrimmed or with schools whose ratio leaves 0.5-1.5 dropped."""
+    t = pd.read_csv(TABLES / "graduate_ratio_dose_test.csv")
+    sig = t[t["p"] < 0.05].sort_values("spec").drop_duplicates("state").set_index("state")
+    states = [s for s in STUDY_STATES if s in sig.index]
+    if not states:
+        return ("The graduate count does not respond to the mandate by dose: graduates ÷ grade-12 enrollment on "
+                "dose × post is insignificant at 5% in every state (output/tables/graduate_ratio_dose_test.csv).")
+    cells = "; ".join(f"{STATE_NAMES[s]} {sig.loc[s, 'beta']:.3f} (SE {sig.loc[s, 'se']:.3f}"
+                      f"{', trimmed' if sig.loc[s, 'spec'] == 'main_trimmed' else ''})" for s in states)
+    signs = set(np.sign(sig.loc[states, "beta"]))
+    direction = ("rose" if signs == {1} else "fell" if signs == {-1} else "changed")
+    return ("Caveat: in some states the graduate count responds to the mandate. With graduates ÷ grade-12 enrollment "
+            "as the outcome of the main specification, dose × post is significant at 5% in "
+            f"{len(states)} of {t['state'].nunique()} states ({cells}; trimmed: schools whose ratio is ever outside "
+            f"0.5-1.5 dropped; output/tables/graduate_ratio_dose_test.csv): graduates per senior {direction} in "
+            "high-dose schools after the mandate, which moves their graduate-denominator completion rate "
+            f"{'down' if direction == 'rose' else 'up' if direction == 'fell' else ''} for reasons other than filing. "
+            "Part of it may be mean reversion, since the dose is built over the same grade-12 enrollment.")
+
+
 def clean_dose_table():
     """Table 5: main vs. clean_dose (dose classes moved off 2020, 2021, 2024): first
     stage, reduced form, and the pre_no_dose pre-trend p-value for each outcome."""
@@ -347,8 +395,100 @@ def waiver_table():
                        "Headline β", "e = 0"], rows)
 
 
+# ---- Appendix: robustness and sensitivity checks -------------------------------------------
+# Pooled outcomes (steps 12 and 18) -> (column label, hyper CSV, leave-one-out CSV).
+POOLED = {"fafsa_completion": ("FAFSA completion", "pooling_hyper.csv", "pooling_loo.csv"),
+          "college_enrollment": ("College enrollment", "pooling_hyper.csv", "pooling_loo.csv"),
+          "graduation": ("Graduation", "pooling_graduation_hyper.csv", "pooling_graduation_loo.csv")}
+# Table A3 rows: (input spec, model, prior) -> label. First row is the headline.
+POOL_FITS = {
+    ("common_window", "no_covariate", "main"): "Common window, no covariates, main priors (headline)",
+    ("common_window", "no_covariate", "flat_uniform"): "Common window, no covariates, flat μ, uniform σ",
+    ("common_window", "no_covariate", "half_cauchy_05"): "Common window, no covariates, half-Cauchy σ",
+    ("common_window", "covariate", "main"): "Common window, policy traits, main priors",
+    ("common_window", "covariate", "flat_uniform"): "Common window, policy traits, flat μ, uniform σ",
+    ("common_window", "covariate", "half_cauchy_05"): "Common window, policy traits, half-Cauchy σ",
+    ("main", "no_covariate", "main"): "Deneault window, no covariates, main priors",
+    ("main", "covariate", "main"): "Deneault window, policy traits, main priors",
+}
+# Table A4 rows: joint covariate model parameter -> label (pooling_covariates_joint.csv).
+JOINT_PARAMS = {"mu": "μ (average fitted effect)", "completion_only": "Completion-only policy",
+                "alt_app": "Alternative application", "lea_assist": "District must assist",
+                "staff_waiver": "Staff can waive", "sigma_beta": "σ_β (spread across states)"}
+SLOPE_PRIORS = ["tight", "main", "loose"]
+
+
+def p_cell(p):
+    """A p-value to three decimals, blank if missing (test not possible)."""
+    return f"{p:.3f}" if pd.notna(p) else ""
+
+
+def pretrend_table():
+    """Table A1: event-study pre-trend p-values (step 11) by state, for each outcome, FAFSA
+    denominator (main: CCD grade 12; grad_denom: graduates) and test (all pre / no dose classes)."""
+    pt = pd.read_csv(TABLES / "event_study_pretrends.csv").set_index(["state", "outcome", "spec", "test"])["p"]
+    cols = [(y, sp, t) for y in ["fcr", "enroll"] for sp in ["main", "grad_denom"] for t in ["pre_all", "pre_no_dose"]]
+    label = {"fcr": "Completion", "enroll": "Enrollment", "main": "grade 12", "grad_denom": "graduates",
+             "pre_all": "all pre", "pre_no_dose": "no dose classes"}
+    states = [s for s in STUDY_STATES if s in set(pt.index.get_level_values(0))]
+    rows = [[STATE_NAMES[st]] + [p_cell(pt.get((st, *c))) for c in cols] for st in states]
+    return html_table(["State"] + [f"{label[y]}: {label[sp]}, {label[t]}" for y, sp, t in cols], rows)
+
+
+def het_pretrend_table(outcome):
+    """Table A2A/A2B: pre-trend p-value (pre_no_dose) of the event study run separately on the low- and
+    high-trait schools (step 15, median version), as 'low / high', by trait (rows) and state (columns)."""
+    h = pd.read_csv(TABLES / "heterogeneity_pretrends.csv").query("outcome == @outcome") \
+        .set_index(["dimension", "state", "group"])["pre_no_dose_p"]
+    states = [s for s in STUDY_STATES if s in set(h.index.get_level_values(1))]
+    cell = lambda d, st: (f"{p_cell(h.get((d, st, 'low')))} / {p_cell(h.get((d, st, 'high')))}"
+                          if h.reindex([(d, st, g) for g in ("low", "high")]).notna().any() else "")
+    rows = [[DIMENSIONS[d]] + [cell(d, st) for st in states] for d in DIMENSIONS if d in h.index.get_level_values(0)]
+    return html_table([""] + states, rows)
+
+
+def pooling_sensitivity_table():
+    """Table A3: pooled average (μ) and spread across states (σ_β) by outcome under each input window,
+    model and prior set (steps 12 and 18); posterior mean with 95% interval."""
+    hyper = pd.concat([pd.read_csv(TABLES / f) for f in dict.fromkeys(v[1] for v in POOLED.values())]) \
+        .set_index(["input_spec", "model", "prior", "outcome", "parameter"])
+    cell = lambda fit, o, par: interval(hyper.loc[(*fit, o, par)]) if (*fit, o, par) in hyper.index else ""
+    rows = [[label] + [cell(fit, o, par) for o in POOLED for par in ["mu", "sigma_beta"]]
+            for fit, label in POOL_FITS.items()]
+    return html_table(["Input window, model, priors"] + [f"{POOLED[o][0]}: {s}" for o in POOLED for s in ["μ", "σ_β"]],
+                      rows)
+
+
+def slope_prior_table():
+    """Table A4: the joint policy-trait model (step 12) at the tight, main and loose ridge priors on
+    the slopes, by outcome; posterior mean with 95% interval."""
+    j = pd.read_csv(TABLES / "pooling_covariates_joint.csv").set_index(["outcome", "slope_prior", "parameter"]).sort_index()
+    outcomes = [o for o in POOLED if o in set(j.index.get_level_values(0))]
+    rows = [[label] + [interval(j.loc[(o, sp, par)]) if (o, sp, par) in j.index else "" for o in outcomes for sp in SLOPE_PRIORS]
+            for par, label in JOINT_PARAMS.items()]
+    sds = {(o, sp): j.loc[(o, sp), "slope_sd"].iloc[0] for o in outcomes for sp in SLOPE_PRIORS}
+    return html_table([""] + [f"{POOLED[o][0]}: {sp} (SD {sds[(o, sp)]:g})" for o in outcomes for sp in SLOPE_PRIORS], rows)
+
+
+def loo_table():
+    """Table A5: leave-one-state-out check (steps 12 and 18): each state's estimate next to the posterior
+    predictive for it from the other states (no covariates, main priors, common window); † = the
+    estimate is outside the 95% predictive interval."""
+    loo = pd.concat([pd.read_csv(TABLES / f) for f in dict.fromkeys(v[2] for v in POOLED.values())]) \
+        .query("input_spec == 'common_window'").set_index(["outcome", "dropped"])
+    pred = lambda r: (f"{r.pred_mean:.3f}{'' if r.inside_95 else '†'}<br>[{r.pred_q025:.3f}, {r.pred_q975:.3f}]")
+    rows = [[STATE_NAMES[st]] + [c for o in POOLED for c in
+                                 ((f"{loo.loc[(o, st)].beta:.3f}<br>({loo.loc[(o, st)].se:.3f})", pred(loo.loc[(o, st)]))
+                                  if (o, st) in loo.index else ("", ""))]
+            for st in STUDY_STATES if st in set(loo.index.get_level_values(1))]
+    n_out = {o: int((~loo.loc[o, "inside_95"].astype(bool)).sum()) for o in POOLED}
+    header = ["State"] + [f"{POOLED[o][0]}: {k}" for o in POOLED for k in ["estimate", "predicted"]]
+    return html_table(header, rows), n_out
+
+
 def main():
     rf_table, defs = reduced_form_table()
+    loo, n_out = loo_table()
     rf = pd.read_csv(TABLES / "reduced_form_by_state.csv").query("spec == 'main'")
     drops = "; ".join(f"{STATE_NAMES[r.state]} {r.dropped_no_outcome} with no outcome, "
                       f"{r.dropped_partial_outcome} missing some classes"
@@ -400,10 +540,11 @@ def main():
         "completion (and so dose) measured two ways: completions ÷ CCD grade-12 enrollment (fall of senior year; "
         "baseline) and completions ÷ the state's graduate count of the class, the same count as the college "
         "enrollment rate's denominator (capped at 1). Both columns use the same schools and classes. The reduced-form "
-        "outcome is the same; its coefficient changes only through dose. Illinois publishes no school graduate "
-        "counts and New York and Oklahoma have none for the post-mandate classes; New Jersey's graduate first stage "
-        "(4-year cohort graduates) is in first_stage_grad_by_state.csv until its post-mandate outcome is released. Graduate counts are consistent within "
-        "each state over the window (graduates ÷ grade-12 enrollment: output/tables/graduate_denominator_check.csv). "
+        "outcome is the same; its coefficient changes only through dose. New Jersey's and New York's graduate counts are "
+        "4-year cohort graduates from their graduation-rate files. Illinois publishes no school graduate counts and "
+        f"Oklahoma has none for the post-mandate classes. {grad_fs_only_note()}Graduate counts have no breaks "
+        "within a state over the window: graduates ÷ grade-12 enrollment is stable by class (output/tables/graduate_denominator_check.csv). "
+        f"{grad_ratio_note()} "
         "First-stage cells show standard errors only. * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
         "<h2>Table 5. Dose moved off the COVID and 2024 classes</h2>", clean_dose_table(),
         "<p class='note'>Notes: Main specification of Tables 2 and 3 with the baseline dose (first row: the two "
@@ -484,6 +625,51 @@ def main():
         "checked against the statute text; other states from EdTrust. Estimates as in Table 8; "
         "blank for Colorado and Maryland (excluded) and Connecticut and Pennsylvania (first covered class 2027). "
         "With 11 estimated states, the comparison is descriptive. * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
+        "<h1>Appendix: robustness and sensitivity checks</h1>",
+        "<p class='note'>Window (Deneault vs. common), the no-FRL controls and Deneault's sample screens are in "
+        "Tables 2 and 3; the graduate denominator in Table 4; the dose moved off the COVID and 2024 classes in "
+        "Table 5; the graduation outcome and its pre-trends in Table 6.</p>",
+        "<h2>Table A1. Event-study pre-trend tests, by state</h2>", pretrend_table(),
+        "<p class='note'>Notes: p-values of school-clustered Wald F tests from the event studies of Table 8, run on "
+        "each state's main first-stage schools over all their classes (output/tables/event_study_pretrends.csv). "
+        "All pre: every pre-period coefficient (e ≤ −2) is 0. No dose classes: the same without the dose classes "
+        "(e = −3, −2), whose completion coefficients are mechanically negative because the dose is built from "
+        "completion in those classes; this is the parallel-trends test for the first stage. Grade 12: FAFSA "
+        "completion per CCD grade-12 student (main); graduates: per graduate, with the dose recomputed from it "
+        "(Table 4's sample). Blank: no pre-period class to test, or no graduate counts (Illinois; "
+        "Oklahoma after the mandate). The clean-dose tests are in Table 5.</p>",
+        "<h2>Table A2A. Pre-trend tests by trait group: FAFSA completion</h2>", het_pretrend_table("fcr"),
+        "<h2>Table A2B. Pre-trend tests by trait group: college enrollment</h2>", het_pretrend_table("enroll"),
+        "<p class='note'>Notes: Each cell is 'low / high': the no-dose-classes pre-trend p-value (Table A1) of the "
+        "event study run separately on schools below and above the state's median of the trait (rural, charter: "
+        "the indicator), for the heterogeneity estimates of Tables 7A-7F "
+        "(output/tables/heterogeneity_pretrends.csv). A trait's θ is credible only if both groups pass. Blank: "
+        "no class other than the dose and reference classes to test (Louisiana), or no variation in the trait.</p>",
+        "<h2>Table A3. Pooling: sensitivity to the input window, state covariates and priors</h2>",
+        pooling_sensitivity_table(),
+        "<p class='note'>Notes: Bayesian hierarchical pooling of the state estimates (Meager 2019; "
+        "output/pooling_summary.html): posterior mean of the pooled average effect μ and of the spread of true "
+        "state effects σ_β, 95% interval below. Common window: Tables 2, 3 and 6's common-window estimates "
+        "(e = −3 to 0 in every state); Deneault window: their main estimates (e = −4 to +1 where available). "
+        "Policy traits: completion-only policy, alternative application, district must assist and staff can waive "
+        "(Table A4), centered, with the main ridge prior on the slopes; for graduation, the completion-only "
+        "indicator alone. Main priors: μ ~ N(0, s²), σ_β ~ Half-Normal(0, 0.5s); flat μ with σ_β ~ Uniform(0, 1) "
+        "(BDA3 default); half-Cauchy: σ_β ~ half-Cauchy(0, 0.05), which favors similar states. s = 1 for FAFSA "
+        "completion and 0.5 for college enrollment and graduation.</p>",
+        "<h2>Table A4. Pooling with policy traits: sensitivity to the slope prior</h2>", slope_prior_table(),
+        "<p class='note'>Notes: The policy-trait model of Table A3 (common window, main priors on μ and σ_β) with "
+        "each slope given a ridge prior N(0, SD²) of the SD shown: tight, main, or loose. A slope is the difference "
+        "in the state effect where the trait = 1, holding the other traits fixed: a cross-state association across "
+        "9-11 states, not a causal effect (output/tables/pooling_covariates_joint.csv). A slope that moves with "
+        "the prior is mostly the prior.</p>",
+        "<h2>Table A5. Pooling: leave-one-state-out predictions</h2>", loo,
+        "<p class='note'>Notes: For each state, the pooling (common window, no covariates, main priors) is "
+        "refit without it, and the posterior predictive for a new state (mean, 95% interval below) is compared "
+        "with the state's own estimate (standard error in parentheses). † marks an estimate outside its predictive "
+        f"interval (FAFSA completion: {n_out['fafsa_completion']}, college enrollment: "
+        f"{n_out['college_enrollment']}, graduation: {n_out['graduation']} states). The predictive covers a state "
+        "the other states describe well; † marks one they do not "
+        "(output/tables/pooling_loo.csv, pooling_graduation_loo.csv).</p>",
     ]
     OUT.write_text(f"<html><head><meta charset='utf-8'>{STYLE}</head><body>{''.join(parts)}</body></html>",
                    encoding="utf-8")

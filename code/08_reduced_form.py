@@ -27,17 +27,19 @@ requirement (see `attrition`).
 
 Graduate-denominator specification (`grad_denom`, DECISIONS 2026-11-02): as
 `main`, but FAFSA completion = completions / the state's graduate count of the
-class (`outcome_graduates`, the same count as the outcome's denominator)
+class (`outcome_graduates`, the same count as the outcome's denominator, except
+in COHORT_DENOM_STATES, where merge_outcomes sets it to 4-year cohort graduates)
 instead of CCD grade-12 enrollment, with dose recomputed from it by the step-5
 rules (`with_graduate_denominator`). The sample stays within the baseline
 screens (incl. f_balanced), limited to window classes with graduate counts,
 keeping schools with a count in each, and only schools in the baseline main
 first-stage sample, so the two differ only by the denominator (`grad_sample`). Its first stage on that sample, before
 requiring the outcome, is written to first_stage_grad_by_state.csv. States
-without graduate counts (Illinois) or without counts for the dose or post
-classes (New York, Oklahoma) are skipped; New Jersey uses 4-year cohort graduates
-from its graduation-rate files (reduced form since its class-2025 outcome,
-DECISIONS 2026-11-28). graduate_denominator_check.csv
+without graduate counts (Illinois) or without counts for the post classes
+(Oklahoma) are skipped. New Jersey and New York use 4-year cohort graduates from
+their graduation-rate files (NJ: `graduates`, reduced form since its class-2025
+outcome, DECISIONS 2026-11-28; NY: `cohort_graduates`, first stage only until its
+class-2025 outcome, DECISIONS 2026-12-04). graduate_denominator_check.csv
 compares the graduate count with CCD grade-12 enrollment by state and class, to
 check that each state's count is consistent over time. graduate_ratio_dose_test.csv
 asks whether the mandate changed graduation by dose: the main specification
@@ -67,7 +69,11 @@ OUT_FS_GRAD = OUTPUT / "tables" / "first_stage_grad_by_state.csv"
 OUT_GRAD_CHECK = OUTPUT / "tables" / "graduate_denominator_check.csv"
 OUT_GRAD_TEST = OUTPUT / "tables" / "graduate_ratio_dose_test.csv"
 OUTCOME_COLUMNS = {"window": "outcome_window", "pct_enrolled": "pct_enrolled", "graduates": "outcome_graduates",
-                   "penroll": "penroll", "link": "outcome_link"}
+                   "cohort_graduates": "outcome_cohort_graduates", "penroll": "penroll", "link": "outcome_link"}
+# States whose FAFSA graduate denominator is 4-year cohort graduates from the graduation-rate files
+# (`cohort_graduates`) instead of the outcome's graduate count: New York's Report Card has no
+# post-mandate class yet (DECISIONS 2026-12-04). New Jersey's `graduates` are already cohort graduates.
+COHORT_DENOM_STATES = {"NY"}
 
 
 def first_stage_module():
@@ -88,6 +94,11 @@ def merge_outcomes():
     d = panel.merge(out, on=["state", "class_year", "school_id"], how="left", validate="1:1")
     assert len(d) == n0
     d["enroll"] = d["pct_enrolled"] / 100
+    # FAFSA graduate denominator: cohort graduates in COHORT_DENOM_STATES (no rows change)
+    cohort = d["state"].isin(COHORT_DENOM_STATES)
+    d.loc[cohort, "outcome_graduates"] = d.loc[cohort, "outcome_cohort_graduates"]
+    print(f"Graduate counts for {sorted(COHORT_DENOM_STATES)} replaced by 4-year cohort graduates: "
+          f"{d.loc[cohort, 'outcome_graduates'].notna().sum():,} panel rows with a count")
     print(f"Merged outcomes: panel {n0:,} rows -> {len(d):,} (left join, no rows added or dropped); "
           f"{d['enroll'].notna().sum():,} rows with an outcome. Outcome rows not in the panel "
           f"(private or non-FSA schools, other classes): {len(out) - d['outcome_window'].notna().sum():,} of {len(out):,}")

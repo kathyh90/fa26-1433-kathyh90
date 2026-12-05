@@ -26,8 +26,9 @@ Specifications (`spec`):
                it (step 8 `with_graduate_denominator`), on the schools of step 8's
                graduate-denominator sample (`grad_sample`). Classes without a
                graduate count drop out (TX before e = -3, NJ before e = -5); IL has
-               no counts, and NY and OK none after the mandate, so their samples are
-               empty. Same controls, weights, and enrollment outcome as main.
+               no counts and OK none after the mandate, so their samples are empty;
+               NY uses 4-year cohort graduates (step 8 COHORT_DENOM_STATES). Same
+               controls, weights, and enrollment outcome as main.
   clean_dose   as main with dose_clean (dose classes moved off 2020, 2021, 2024;
                step 6), in AL, TX, CA, IN, NH only.
 
