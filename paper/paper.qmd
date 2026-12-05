@@ -1,0 +1,90 @@
+---
+title: "Prices, Promotions, and Quantities in a Synthetic Retail Panel"
+author: "Kathy Hu"
+abstract: |
+  This paper examines how posted prices relate to quantities sold in a
+  synthetic retail panel. We summarize prices and sales by product and fit
+  a pooled regression of quantity on price. Higher posted prices are
+  associated with fewer units sold.
+format: pdf
+classoption: abstract=true
+geometry: margin=1in
+number-sections: true
+bibliography: references.bib
+include-in-header:
+  text: |
+    \usepackage{graphicx,booktabs,amsmath}
+    \makeatletter\def\input@path{{../output/}}\makeatother
+    \graphicspath{{../output/}}
+    \newcommand{\stat}[1]{\input{#1.txt}\unskip}
+    \newcommand{\resultnote}[1]{%
+      \if\relax\detokenize{#1}\relax\else
+        \par\smallskip\begin{minipage}{0.8\textwidth}\small\raggedright
+        \textit{Notes.} #1\end{minipage}\fi}
+    \newcommand{\fig}[3][]{\begin{figure}[htbp]\centering
+      \caption{#3}\label{fig:#2}\includegraphics[width=0.8\textwidth]{#2.pdf}
+      \resultnote{#1}\end{figure}}
+    \newcommand{\tbl}[3][]{\begin{table}[htbp]\centering
+      \caption{#3}\label{tbl:#2}\input{#2.tex}
+      \resultnote{#1}\end{table}}
+---
+
+# Introduction
+
+@stigler1961economics explains why shoppers may face different prices for
+the same good. Retailers may also vary prices over time through sales
+[@varian1980model]. This paper examines how posted prices relate to quantities
+sold in a synthetic retail panel. @sec-data describes the sample, and
+@sec-price-model introduces the regression.
+
+# Data {#sec-data}
+
+## Retail panel {#sec-retail-panel}
+
+The panel has \stat{n-observations} observations, with an average posted
+price of \$\stat{mean-price}. Each observation is a product at one store in one week.
+
+## Summary statistics
+
+Table \ref{tbl:results-by-product} summarizes the panel by product.
+Appendix \ref{sec-promotion} reports how many observations had a promotion.
+
+\tbl[The table averages across store-week observations within each product. Prices are in dollars, quantities are in units sold, and the promotion rate is the share of observations with a promotion.]{results-by-product}{Summary Statistics by Product}
+
+# Methods
+
+## Price and quantity regression {#sec-price-model}
+
+We fit the following ordinary least squares regression using the observations
+in @sec-retail-panel.
+
+$$
+q_i = \alpha + \beta p_i + \varepsilon_i
+$$ {#eq-price-quantity}
+
+Here $q_i$ is units sold and $p_i$ is the posted price in dollars for observation $i$.
+
+# Results
+
+## Estimated price slope
+
+Figure \ref{fig:price-quantity} plots the data and fitted line from @eq-price-quantity.
+
+\fig[Each dot is one product at one store in one week. The black line is the ordinary least squares fit across all products and includes weeks with and without promotions.]{price-quantity}{Posted Prices and Quantities Sold}
+
+A one-dollar increase in posted price is associated with a change of
+\stat{price-quantity-slope} units sold.
+
+# References {.unnumbered}
+
+::: {#refs}
+:::
+
+\appendix
+
+# Observations by promotion status {#sec-promotion}
+
+Table \ref{tbl:results-by-promotion} counts observations with and without
+a promotion in the sample used for the main regression.
+
+\tbl[Counts pool all products, stores, and weeks in the regression sample. Each observation is counted once.]{results-by-promotion}{Regression Sample by Promotion Status}

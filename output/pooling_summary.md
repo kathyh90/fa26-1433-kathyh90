@@ -91,22 +91,22 @@ Posterior mean [95% interval], main priors:
 | Outcome | Model | States | $\mu$ (average effect) | $\sigma_\beta$ (SD across states) |
 |---|---|---|---|---|
 | FAFSA completion | no covariate | 11 | 0.197 [0.145, 0.252] | 0.074 [0.038, 0.134] |
-| FAFSA completion | covariate | 11 | 0.199 [0.152, 0.248] | 0.059 [0.012, 0.127] |
+| FAFSA completion | covariate | 11 | 0.197 [0.150, 0.248] | 0.060 [0.013, 0.129] |
 | College-going | no covariate | 9 | 0.053 [0.022, 0.085] | 0.036 [0.013, 0.076] |
-| College-going | covariate | 9 | 0.054 [0.020, 0.090] | 0.039 [0.013, 0.083] |
+| College-going | covariate | 9 | 0.053 [0.019, 0.090] | 0.039 [0.014, 0.083] |
 
 - **FAFSA completion:** across states, the mandate raises completion by $\mu$ = 0.197 [0.145, 0.252] per unit of dose. True effects differ across states with $\sigma_\beta$ = 0.074 [0.038, 0.134], a large spread relative to the mean.
 - **College-going:** the average effect is $\mu$ = 0.053 [0.022, 0.085]; the spread across states, $\sigma_\beta$ = 0.036 [0.013, 0.076], is poorly pinned down with 9 states.
-- **Policy traits:** adding the traits changes $\mu$ (FAFSA completion 0.197 to 0.199; College-going 0.053 to 0.054) and $\sigma_\beta$ (FAFSA completion 0.074 to 0.059; College-going 0.036 to 0.039). No slope has a 95% interval that excludes 0 (section 14).
+- **Policy traits:** adding the traits changes $\mu$ (FAFSA completion 0.197 to 0.197; College-going 0.053 to 0.053) and $\sigma_\beta$ (FAFSA completion 0.074 to 0.060; College-going 0.036 to 0.039). No slope has a 95% interval that excludes 0 (section 14).
 
 Predicted effects (posterior predictive: draw $\mu$, $\delta$ and $\sigma_\beta$, then a new state's effect from $N(\mu + (Z - \bar Z)'\delta, \sigma_\beta^2)$) for a new state with the pooled states' average traits and for the states without post-mandate data yet, at their own traits (Connecticut: staff can waive; Pennsylvania: completion-only policy):
 
 | Outcome | Model | New state (average traits) | Connecticut | Pennsylvania |
 |---|---|---|---|---|
 | FAFSA completion | no covariate | 0.197 [0.032, 0.364] | 0.197 [0.032, 0.365] | 0.197 [0.032, 0.365] |
-| FAFSA completion | covariate | 0.200 [0.057, 0.347] | 0.217 [0.061, 0.362] | 0.206 [0.035, 0.374] |
+| FAFSA completion | covariate | 0.198 [0.053, 0.348] | 0.213 [0.057, 0.359] | 0.186 [0.013, 0.365] |
 | College-going | no covariate | 0.053 [-0.031, 0.142] | 0.052 [-0.033, 0.139] | 0.053 [-0.034, 0.141] |
-| College-going | covariate | 0.054 [-0.042, 0.150] | 0.058 [-0.041, 0.157] | 0.064 [-0.045, 0.168] |
+| College-going | covariate | 0.054 [-0.043, 0.150] | 0.052 [-0.045, 0.152] | 0.062 [-0.049, 0.168] |
 
 Predictions are wide because they include the spread across states ($\sigma_\beta$), not only uncertainty about the average.
 
@@ -161,9 +161,9 @@ Values above 0.5 mean states look different mostly by chance; values near 0 mean
 | Outcome | Model | $\bar\omega$ | $\lambda_\beta$ | Average | Reading |
 |---|---|---|---|---|---|
 | FAFSA completion | no covariate | 0.239 | 0.330 | 0.285 | mostly real differences |
-| FAFSA completion | covariate | 0.297 | 0.582 | 0.440 | mostly real differences |
+| FAFSA completion | covariate | 0.290 | 0.572 | 0.431 | mostly real differences |
 | College-going | no covariate | 0.355 | 0.524 | 0.440 | mostly real differences |
-| College-going | covariate | 0.322 | 0.596 | 0.459 | mostly real differences |
+| College-going | covariate | 0.319 | 0.588 | 0.453 | mostly real differences |
 
 FAFSA completion: mostly real differences ($\bar\omega$ = 0.239, $\lambda_\beta$ = 0.330). College-going: the metrics disagree ($\bar\omega$ = 0.355, $\lambda_\beta$ = 0.524), because $\sigma_\beta$ is poorly pinned down with few states; their average, 0.440, points to mostly real differences.
 In the covariate model, the policy traits explain part of the cross-state spread, so the remaining differences look relatively more like noise ($\lambda_\beta$ rises for both outcomes).
@@ -285,18 +285,18 @@ The covariate model of sections 2-8. Following Meager (2019, Sec. V.B), every po
 
 | Outcome | Parameter | States with z = 1 | tight slope prior | main slope prior | loose slope prior |
 |---|---|---|---|---|---|
-| FAFSA completion | Average effect, mu | - | 0.198 [0.149, 0.249] | 0.200 [0.153, 0.249] | 0.199 [0.156, 0.245] |
-| FAFSA completion | Completion-only policy | CA NY | -0.013 [-0.058, 0.033] | -0.031 [-0.102, 0.046] | -0.047 [-0.141, 0.053] |
-| FAFSA completion | Alternative aid application | CA IL NJ NY TX | -0.010 [-0.054, 0.034] | -0.017 [-0.084, 0.052] | -0.012 [-0.101, 0.073] |
-| FAFSA completion | Districts must assist | AL IL NH NY | -0.013 [-0.058, 0.034] | -0.040 [-0.120, 0.043] | -0.094 [-0.208, 0.039] |
-| FAFSA completion | School or district staff can waive | CA IN NE NJ OK TX | -0.003 [-0.047, 0.042] | -0.020 [-0.093, 0.055] | -0.065 [-0.172, 0.055] |
-| FAFSA completion | sigma_beta | - | 0.066 [0.025, 0.128] | 0.059 [0.012, 0.127] | 0.051 [0.005, 0.121] |
-| College-going | Average effect, mu | - | 0.054 [0.022, 0.087] | 0.054 [0.020, 0.090] | 0.055 [0.018, 0.094] |
-| College-going | Completion-only policy | CA | 0.002 [-0.022, 0.025] | 0.005 [-0.038, 0.047] | 0.011 [-0.060, 0.079] |
-| College-going | Alternative aid application | CA IL NJ TX | -0.003 [-0.025, 0.020] | -0.007 [-0.046, 0.033] | -0.013 [-0.072, 0.047] |
-| College-going | Districts must assist | AL IL NH | -0.002 [-0.024, 0.021] | -0.004 [-0.046, 0.038] | -0.010 [-0.080, 0.060] |
-| College-going | School or district staff can waive | CA IN NE NJ TX | -0.001 [-0.023, 0.022] | -0.002 [-0.043, 0.040] | -0.008 [-0.076, 0.062] |
-| College-going | sigma_beta | - | 0.037 [0.013, 0.078] | 0.039 [0.014, 0.083] | 0.043 [0.016, 0.094] |
+| FAFSA completion | Average effect, mu | - | 0.198 [0.148, 0.250] | 0.198 [0.151, 0.249] | 0.198 [0.155, 0.243] |
+| FAFSA completion | Completion-only policy | CA NY | -0.014 [-0.060, 0.033] | -0.038 [-0.110, 0.042] | -0.058 [-0.150, 0.040] |
+| FAFSA completion | Alternative aid application | CA IL LA NJ NY TX | 0.002 [-0.042, 0.045] | 0.009 [-0.059, 0.077] | 0.015 [-0.071, 0.101] |
+| FAFSA completion | Districts must assist | AL IL NH NY | -0.013 [-0.058, 0.034] | -0.040 [-0.120, 0.043] | -0.093 [-0.208, 0.039] |
+| FAFSA completion | School or district staff can waive | CA IN NE NJ OK TX | -0.003 [-0.048, 0.042] | -0.020 [-0.093, 0.056] | -0.065 [-0.172, 0.055] |
+| FAFSA completion | sigma_beta | - | 0.069 [0.028, 0.130] | 0.060 [0.014, 0.128] | 0.051 [0.005, 0.120] |
+| College-going | Average effect, mu | - | 0.053 [0.021, 0.087] | 0.053 [0.019, 0.090] | 0.054 [0.017, 0.093] |
+| College-going | Completion-only policy | CA | 0.002 [-0.022, 0.025] | 0.004 [-0.039, 0.046] | 0.009 [-0.062, 0.078] |
+| College-going | Alternative aid application | CA IL LA NJ TX | -0.001 [-0.024, 0.022] | -0.003 [-0.042, 0.037] | -0.006 [-0.066, 0.056] |
+| College-going | Districts must assist | AL IL NH | -0.002 [-0.024, 0.021] | -0.005 [-0.046, 0.038] | -0.012 [-0.083, 0.060] |
+| College-going | School or district staff can waive | CA IN NE NJ TX | -0.001 [-0.023, 0.022] | -0.003 [-0.044, 0.039] | -0.011 [-0.079, 0.058] |
+| College-going | sigma_beta | - | 0.037 [0.013, 0.078] | 0.040 [0.014, 0.084] | 0.044 [0.016, 0.095] |
 
 Each $\delta_j$ is the association of trait $j$ with the effect holding the other traits fixed, not a causal effect: states chose their policies and differ in other ways. With 9-11 states the slopes depend on the prior; a slope that shrinks toward 0 as $s$ tightens and grows as it loosens is not pinned down by the data. Like Meager (2019, Sec. V.B), who fixes the penalty and reads only the rank ordering of the coefficient magnitudes, read these slopes for their relative size and sign across the three prior SDs, not their absolute values. All estimates inherit the open pre-trend problem (section 16).
 

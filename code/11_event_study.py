@@ -42,11 +42,14 @@ Pre-trend tests (school-clustered Wald F, df = (q, clusters - 1)):
 
 Writes output/tables/event_study_by_state.csv (one row per state, outcome, and
 class), output/tables/event_study_pretrends.csv (one row per state, outcome, and
-test), output/figures/event_study_{fcr,enroll}.png (main and grad_denom overlaid),
-output/figures/event_study_{fcr,enroll}_main.png (main alone), output/figures/event_study_la_in.png
-(Louisiana and Indiana, main, both outcomes),
-and output/figures/event_study_{fcr,enroll}_clean_dose.png (clean_dose alone,
-with its dose classes shaded, in the states where it runs).
+test), output/tables/deneault_replication.csv (Louisiana, step by step toward Deneault 2023:
+pooled and 2018/2019 effects; `deneault_replication`), and each figure as PDF in output/paper/figures
+(for the paper) and PNG in output/figures: event_study_{fcr,enroll}
+(main and grad_denom overlaid), event_study_{fcr,enroll}_main (main alone; the paper's Figures 1
+and 2), event_study_la_in (Louisiana and Indiana, main, both outcomes), and
+event_study_{fcr,enroll}_clean_dose (clean_dose alone, with its dose classes shaded, in the states
+where it runs). Figures carry no title: the paper source gives the title and the notes (95% CIs;
+grey band: dose classes; dotted line: first covered class).
 
 Usage (from the repository root):
     uv run --locked python code/11_event_study.py
@@ -60,20 +63,33 @@ import pandas as pd
 import pyfixest as pf
 from scipy import stats
 
-from config import OUTPUT, ROOT, STUDY_STATES
+from config import OUTPUT, PAPER, ROOT, STATE_NAMES, STUDY_STATES
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 OUT_COEF = OUTPUT / "tables" / "event_study_by_state.csv"
 OUT_TEST = OUTPUT / "tables" / "event_study_pretrends.csv"
-FIGURES = OUTPUT / "figures"
+OUT_DENEAULT = OUTPUT / "tables" / "deneault_replication.csv"
+FIGURES = OUTPUT / "figures"          # PNG, for quick viewing
+PAPER_FIGURES = PAPER / "figures"     # PDF, for the paper
 REF = -1          # omitted event time (reference class)
 DOSE_E = {-3, -2}  # dose classes
-OUTCOMES = {"fcr": "FAFSA completion rate", "enroll": "College enrollment rate"}
+OUTCOMES = {"fcr": "FAFSA completion rate", "enroll": "College-going rate"}
 SPECS = {"main": ("CCD grade-12 denominator", "#2a78d6"), "grad_denom": ("Graduate denominator", "#eb6834"),
          "clean_dose": ("Dose off COVID/2024 classes", "#1baa7a")}
-COLOR = {"text": "#0b0b0b", "muted": "#52514e", "grid": "#e4e3df", "surface": "#fcfcfb"}
+COLOR = {"text": "#0b0b0b", "muted": "#52514e", "grid": "#e4e3df", "surface": "#ffffff"}
+X_LABEL = "Event time (e = 0: first covered class; e = −1 omitted)"
+
+
+def save(fig, stem):
+    """Write a figure as PDF (vector, output/paper/figures, for the paper) and PNG (output/figures, for quick
+    viewing); return the PDF path."""
+    for folder, ext in ((PAPER_FIGURES, "pdf"), (FIGURES, "png")):
+        folder.mkdir(parents=True, exist_ok=True)
+        fig.savefig(folder / f"{stem}.{ext}", dpi=150)
+    plt.close(fig)
+    return PAPER_FIGURES / f"{stem}.pdf"
 
 
 def load_step8():
@@ -169,22 +185,17 @@ def draw_panel(ax, c, specs, baseline, extra_e, title):
 
 def plot_states(coef, states, spec="main", name="la_in"):
     """One figure for a few states: rows = states, columns = outcomes, one spec (default: CCD grade-12
-    denominator). Grey band: dose classes. Writes output/figures/event_study_{name}.png."""
+    denominator). Grey band: dose classes. Writes output/figures/event_study_{name}.pdf and .png."""
     fig, axes = plt.subplots(len(states), len(OUTCOMES), figsize=(4.6 * len(OUTCOMES), 2.9 * len(states)),
                              squeeze=False, facecolor=COLOR["surface"])
     for row, st in zip(axes, states):
         for ax, y in zip(row, OUTCOMES):
             c = coef[(coef["state"] == st) & (coef["outcome"] == y) & (coef["spec"] == spec)]
-            draw_panel(ax, c, [spec], True, set(), f"{st}: {OUTCOMES[y]}")
-            ax.set_ylabel("Coefficient on dose x class", fontsize=8, color=COLOR["muted"])
-    fig.supxlabel("Event time (e = 0: first covered class; e = -1 omitted)", fontsize=9, color=COLOR["text"])
-    fig.suptitle(f"Event study, {SPECS[spec][0].lower()} (95% CI; grey: dose classes)", fontsize=11,
-                 color=COLOR["text"], x=0.01, ha="left")
+            draw_panel(ax, c, [spec], True, set(), f"{STATE_NAMES[st]}: {OUTCOMES[y]}")
+            ax.set_ylabel("Coefficient on dose × class", fontsize=8, color=COLOR["muted"])
+    fig.supxlabel(X_LABEL, fontsize=9, color=COLOR["text"])
     fig.tight_layout()
-    path = FIGURES / f"event_study_{name}.png"
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-    return path
+    return save(fig, f"event_study_{name}")
 
 
 def plot(coef, y, specs, suffix="", extra_dose=None):
@@ -200,37 +211,65 @@ def plot(coef, y, specs, suffix="", extra_dose=None):
     fig, axes = plt.subplots(nrow, ncol, figsize=(3.2 * ncol, 2.6 * nrow), squeeze=False, facecolor=COLOR["surface"])
     for ax, st in zip(axes.flat, states):
         draw_panel(ax, coef[(coef["outcome"] == y) & (coef["state"] == st)], specs, baseline,
-                   (extra_dose or {}).get(st, set()), st)
+                   (extra_dose or {}).get(st, set()), STATE_NAMES[st])
     for ax in axes.flat[len(states):]:
         ax.set_visible(False)
     legend = {}   # every spec drawn in any panel (clean_dose is not in every state)
     for ax in axes.flat[:len(states)]:
         legend.update(zip(*reversed(ax.get_legend_handles_labels())))
-    # two specs: legend beside the title; more: on its own line below the title, so they don't overlap
-    below = len(specs) > 2
-    fig.legend(legend.values(), legend.keys(), loc="upper left" if below else "upper right",
-               bbox_to_anchor=(0.01, 0.95) if below else None, ncol=len(specs), frameon=False, fontsize=9,
-               labelcolor=COLOR["text"])
-    fig.supxlabel("Event time (e = 0: first covered class; e = -1 omitted)", fontsize=9, color=COLOR["text"])
-    fig.supylabel(f"Coefficient on dose x class: {OUTCOMES[y]}", fontsize=9, color=COLOR["text"])
-    shade = "; ".join((["grey: dose classes"] if baseline else [])
-                      + (["green: dose classes off COVID/2024" if not baseline else "green: clean dose classes"]
-                         if extra_dose else []))
-    fig.suptitle(f"Event study: {OUTCOMES[y]} (95% CI; {shade})", fontsize=11,
-                 color=COLOR["text"], x=0.01, ha="left")
-    fig.tight_layout(rect=(0, 0, 1, 0.93) if below else (0, 0, 1, 1))
-    FIGURES.mkdir(parents=True, exist_ok=True)
-    path = FIGURES / f"event_study_{y}{suffix}.png"
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-    return path
+    if len(legend) > 1:   # one series needs no legend: the paper's note names it
+        fig.legend(legend.values(), legend.keys(), loc="upper center", ncol=len(legend), frameon=False,
+                   fontsize=9, labelcolor=COLOR["text"])
+    fig.supxlabel(X_LABEL, fontsize=9, color=COLOR["text"])
+    fig.supylabel(f"Coefficient on dose × class: {OUTCOMES[y]}", fontsize=9, color=COLOR["text"])
+    fig.tight_layout(rect=(0, 0, 1, 0.95) if len(legend) > 1 else (0, 0, 1, 1))
+    return save(fig, f"event_study_{y}{suffix}")
 
 
 rf = load_step8()
 
 
+# Louisiana replication of Deneault (2023), one step at a time toward her specification (paper appendix):
+# (label, steps 6/8 spec, college-going outcome). FAFSA completion is fcr in every step.
+DENEAULT_STEPS = [("Window 2015-2019 (main specification)", "main", "enroll"),
+                  ("No free/reduced-price lunch control", "no_frl", "enroll"),
+                  ("Deneault's sample screens", "deneault", "enroll"),
+                  ("Deneault's outcome: share of the 9th-grade cohort enrolled", "deneault", "penroll"),
+                  ("Common window (e = -3 to 0)", "common_window", "enroll")]
+
+
+def deneault_replication(df):
+    """For each DENEAULT_STEPS step and outcome, on the step's Louisiana estimation sample (steps 6/8: window
+    classes only, its screens and controls): the pooled dose x post beta (step 6's `estimate`) and Deneault's
+    equation (2), one dose x class effect per class with 2017 (e = -1) omitted (`event_study`), keeping 2018
+    (e = 0) and 2019 (e = 1). The pooled beta is in effect a weighted average of the per-class post effects
+    measured against the average pre-period gap rather than 2017 alone. 2019 is blank where the window ends in 2018."""
+    la, rows = df[df["state"] == "LA"], []
+    for step, (label, spec, y_rf) in enumerate(DENEAULT_STEPS, 1):
+        screens, controls = rf.fs.SPECS[spec][0], rf.fs.spec_controls(spec, "LA")
+        base = rf.fs.sample(rf.fs.spec_panel(la, spec), screens, controls)
+        for outcome, y in [("fafsa_completion", "fcr"), ("college_enrollment", y_rf)]:
+            d = base if y == "fcr" else rf.outcome_sample(base, y)
+            pooled = rf.fs.estimate(d, controls, y)
+            coefs = event_study(d.copy(), controls, y)[0].set_index("class_year")
+            g = coefs["n_schools_total"].iloc[0]
+            row = {"step": step, "label": label, "spec": spec, "outcome": outcome, "y": y,
+                   "beta_post": pooled["beta"], "se_post": pooled["se"], "p_post": pooled["p"],
+                   "n_schools": pooled["n_schools"], "classes": pooled["classes"]}
+            for c in (2018, 2019):
+                b, se = (coefs.loc[c, "beta"], coefs.loc[c, "se"]) if c in coefs.index else (np.nan, np.nan)
+                row |= {f"beta_{c}": b, f"se_{c}": se, f"p_{c}": 2 * stats.t.sf(abs(b / se), g - 1) if se > 0 else np.nan}
+            rows.append(row)
+    out = pd.DataFrame(rows)
+    out.to_csv(OUT_DENEAULT, index=False)
+    print("\nLouisiana replication of Deneault (2023): pooled and 2018/2019 effects by step")
+    print(out[["step", "outcome", "y", "beta_post", "beta_2018", "beta_2019", "n_schools", "classes"]].round(3).to_string(index=False))
+    return out
+
+
 def main():
     df = rf.prepare(rf.merge_outcomes())
+    deneault_replication(df)
     g = rf.with_graduate_denominator(df)
     coef_rows, test_rows, clean_e = [], [], {}
     for st, spec in [(s, sp) for s in STUDY_STATES if s not in rf.fs.EXCLUDE_STATES for sp in SPECS]:

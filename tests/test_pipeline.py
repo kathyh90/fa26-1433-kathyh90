@@ -1175,6 +1175,9 @@ class TestExportTables:
         pol = pd.read_csv(export_tables.POLICY)
         assert set(tables["Table 9"]["State"]) == {export_tables.STATE_NAMES[s] for s in pol["state"]}
         assert set(pol["lea_support"]) <= set(export_tables.LEA_SUPPORT)   # every support category has a label
+        assert pol["law_url"].str.match(r"https?://\S+$").all()   # one link per state, to the law's text
+        laws = (export_tables.TEX / "appendix-state-laws.tex").read_text()
+        assert laws.count(r"\href{") == len(pol)
 
     @needs(export_tables.OUT, "10_export_tables.py")
     def test_appendix_tables(self):
@@ -1199,6 +1202,69 @@ class TestExportTables:
         a5 = tables["Table A5"].set_index("State")
         for st, r in loo.iterrows():
             assert ("†" in a5.loc[names[st], "FAFSA completion: predicted"]) == (not r.inside_95)
+
+    def test_tex_text(self):
+        """Plain text -> LaTeX: stars as superscripts, minus signs and ranges, special characters escaped,
+        symbols in math mode, no '-0.000'; an unknown non-ASCII character raises instead of breaking the build."""
+        tex = export_tables.tex_text
+        assert tex("0.377***") == "0.377$^{***}$" and tex("-0.010") == "$-$0.010"
+        assert tex("2015-2019") == "2015--2019" and tex("2-year college") == "2-year college"
+        assert tex("Md. Code Educ. § 7-212") == r"Md. Code Educ. \S{} 7-212"   # statute numbers keep the hyphen
+        assert tex("e = -1") == "e = $-$1" and tex("[-0.034, 0.157]") == "[$-$0.034, 0.157]"
+        assert tex("σ_β (SD) & 50% of share_frl") == r"$\sigma_\beta$ (SD) \& 50\% of share\_frl"
+        assert tex("Louisiana*^{1}") == "Louisiana$^{*}$$^{1}$" and tex("✓") == r"$\checkmark$"
+        assert export_tables.fmt(-0.0004) == "0.000" and export_tables.fmt(-0.0006) == "-0.001"
+        with pytest.raises(ValueError):
+            tex("é")
+        # a link becomes \href with its label escaped and the URL's % and # escaped
+        assert export_tables.tex_lines('<a href="https://a.gov/x_1?y=2&amp;z=3%20#s">§ 7-212</a>', 40) == [
+            r"\href{https://a.gov/x_1?y=2&z=3\%20\#s}{\S{} 7-212}"]
+        # a coefficient cell becomes two stacked rows; header newlines break lines
+        t = export_tables.Table(["State", "Main\nestimate"], [["Texas", export_tables.coef(0.1, 0.02, 0.001)]])
+        assert export_tables.tex_table(t).splitlines()[2:7] == [
+            r"State & Main \\", r" & estimate \\", r"\midrule", r"Texas & 0.100$^{***}$ \\", r" & (0.020) \\"]
+
+    @needs(export_tables.OUT, "10_export_tables.py")
+    def test_tex_tables_are_well_formed(self):
+        """Every LaTeX table is one ASCII-only booktabs tabular whose rows each have as many cells as the
+        column spec has columns (a stray & or a lost cell would break the paper build)."""
+        files = sorted(export_tables.TEX.glob("*.tex"))
+        assert len(files) >= 27
+        for f in files:
+            text = f.read_text(encoding="utf-8")
+            assert text.isascii(), f.name
+            lines = text.splitlines()
+            spec = re.fullmatch(r"\\begin\{tabular\}\{(.*)\}", lines[0])[1]
+            ncol = len(re.findall(r"[lcr]|p\{[^}]*\}", spec))
+            assert lines[1] == r"\toprule" and lines[-2:] == [r"\bottomrule", r"\end{tabular}"], f.name
+            for row in (x for x in lines if x.endswith(r"\\")):
+                cells = re.sub(r"\\href\{[^}]*\}", "", row)   # a URL's & is not a column break
+                assert len(re.findall(r"(?<!\\)&", cells)) == ncol - 1, (f.name, row)
+
+    @needs(export_tables.OUT, "10_export_tables.py")
+    def test_paper_tables_match_results(self):
+        """The paper's tables carry the numbers of the result CSVs: Table 3 (Table 4) a row per state with the
+        main FAFSA completion (college-going) coefficient; Table 2 a check exactly where a state has each
+        estimate; Table 5's μ and Table 6's Pennsylvania prediction as in pooling_hyper.csv (joint model)."""
+        html = export_tables.OUT.read_text(encoding="utf-8")
+        tables = {h.split(".")[0]: pd.read_html(StringIO(t))[0]
+                  for h, t in re.findall(r"<h2>(.*?)</h2>(<table>.*?</table>)", html)}
+        names = export_tables.STATE_NAMES
+        for key, file in [("Paper Table 3", "first_stage_by_state.csv"), ("Paper Table 4", "reduced_form_by_state.csv")]:
+            est = pd.read_csv(export_tables.TABLES / file).query("spec == 'main'")
+            t = tables[key].set_index("State")
+            assert list(t.index) == [names[s] for s in STUDY_STATES if s in set(est["state"])]
+            for r in est.itertuples():
+                assert t.loc[names[r.state], "Main"].startswith(export_tables.fmt(r.beta))
+        fs = set(pd.read_csv(export_tables.TABLES / "first_stage_by_state.csv").query("spec == 'main'")["state"])
+        t2 = tables["Paper Table 2"].set_index("State")
+        assert set(t2.index[t2["FAFSA completion?"] == "✓"]) == {names[s] for s in fs} and len(t2) == len(STUDY_STATES)
+        h = export_tables.paper_hyper()
+        t5 = tables["Paper Table 5"].set_index(tables["Paper Table 5"].columns[0])
+        mu = h.loc[("fafsa_completion", "covariate", "mu"), "mean"]
+        assert t5.loc["μ (average effect)", "FAFSA completion Policy traits"].startswith(export_tables.fmt(mu))
+        pa = h.loc[("college_enrollment", "covariate", "predict_PA"), "mean"]
+        assert tables["Paper Table 6"].set_index("Outcome").loc["College-going", "Pennsylvania"].startswith(export_tables.fmt(pa))
 
 
 # --- code/11_event_study.py: event study and pre-trend tests -------------------
@@ -1253,6 +1319,23 @@ class TestEventStudy:
         e = t.query("test == 'pre_no_dose' and spec in ['main', 'grad_denom']")["classes"] \
             .dropna().str.split(",").explode().astype(int)
         assert (e <= -4).all()
+
+
+    @needs(event_study.OUT_DENEAULT, "11_event_study.py")
+    def test_deneault_replication(self):
+        """Louisiana replication: each step's pooled beta and sample equal steps 6/8's estimate for that spec
+        (Deneault's outcome: the deneault reduced form, which uses penroll in Louisiana); 2018 and 2019 effects
+        are present except 2019 in the common window, which ends in 2018."""
+        r = pd.read_csv(event_study.OUT_DENEAULT)
+        assert len(r) == 2 * len(event_study.DENEAULT_STEPS)
+        src = {"fafsa_completion": pd.read_csv(first_stage.OUT), "college_enrollment": pd.read_csv(reduced_form.OUT)}
+        for x in r.itertuples():
+            if x.outcome == "college_enrollment" and x.spec == "deneault" and x.y == "enroll":
+                continue   # screens without her outcome: no steps 6/8 counterpart
+            s = src[x.outcome].query("state == 'LA' and spec == @x.spec").iloc[0]
+            assert abs(x.beta_post - s.beta) < 1e-9 and x.n_schools == s.n_schools, (x.step, x.outcome)
+        assert r["beta_2018"].notna().all()
+        assert set(r.loc[r["beta_2019"].isna(), "spec"]) == {"common_window"}
 
 
 # ---- 12_aggregation.R ------------------------------------------------------------------------
@@ -1322,7 +1405,7 @@ class TestAggregation:
                          index=pol.index)
         alt = pol["alternative_application"]
         rule = {"completion_only": pol["graduation_consequence"] == "none",
-                "alt_app": ~alt.str.startswith("none") & ~alt.str.contains("citizens"),
+                "alt_app": ~alt.str.startswith("none"),   # any application other than the FAFSA (DECISIONS 2026-12-05)
                 "lea_assist": pol["lea_support"] == "assist", "staff_waiver": tier == "School or district staff"}
         pooled = pd.read_csv(POOL_STATES).query("model == 'no_covariate'").groupby("outcome")["state"].apply(set)
         base, scale = {"tight": 0.025, "main": 0.05, "loose": 0.1}, {"fafsa_completion": 1, "college_enrollment": 0.5}

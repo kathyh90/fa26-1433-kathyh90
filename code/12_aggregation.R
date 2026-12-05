@@ -29,10 +29,14 @@
 #   pooling_hyper.csv       mu, slopes, sigma_beta, and predicted effects for CT, PA and a new state (both inputs)
 #   pooling_states.csv      each state's estimate, its posterior (shrunk) effect, and pooling metrics (both models)
 #   pooling_loo.csv         leave-one-state-out: predicted effect of the dropped state vs. its estimate
-#   pooling_forest.png      covariate model: state estimates, shrunk effects, each state's fitted center, and mu
+#   pooling_forest.pdf/.png covariate model (PDF in output/paper/figures): state estimates, shrunk effects, each state's fitted center, and mu
+#                           (the paper's Figure 3; PDF for the paper, PNG for pooling_summary.md)
 #   pooling_covariates_joint.csv  the covariate model at each slope prior in SLOPE_SDS (tight, main, loose):
 #                           mu, one slope per covariate, sigma_beta
-#   pooling_covariates_joint.png  slopes with 95% intervals by outcome and slope prior
+#   pooling_covariates_joint.pdf/.png  slopes with 95% intervals by outcome and slope prior
+#   policy_traits.csv       the joint model's four policy traits (state_covariates) for all 15 mandate states (NA where
+#                           a trait does not apply: Maryland has no student requirement), so
+#                           the paper's Table 1 (10_export_tables.py) shows exactly the coding the model uses
 #
 # Run from the repository root:  Rscript code/12_aggregation.R
 
@@ -46,6 +50,7 @@ script_dir <- function() {
 }
 ROOT   <- dirname(script_dir())
 OUTPUT <- file.path(ROOT, "output")
+PAPER_FIGURES <- file.path(OUTPUT, "paper", "figures")   # PDFs the paper reads
 POLICY <- file.path(ROOT, "data", "policy", "state_mandates.csv")
 
 N_DRAWS  <- 20000                               # posterior draws per model
@@ -109,14 +114,18 @@ staff_waives <- function(waiver_by) {
 
 state_covariates <- function() {
   # State traits from state_mandates.csv, each 0/1: completion_only (completion-only policy: the mandate does
-  # not withhold the diploma; CA, NY, PA); alt_app (own aid application for students who
-  # cannot file a FAFSA, not a citizens-only one); lea_assist (districts must assist students to file);
-  # staff_waiver (school or district staff can waive; staff_waives).
+  # not withhold the diploma; CA, NY, PA); alt_app (any aid application other than the FAFSA satisfies the
+  # requirement, for undocumented students or, as Louisiana's TOPS application, for citizens); lea_assist (districts must assist students to file);
+  # staff_waiver (school or district staff can waive; staff_waives). A state with no student requirement
+  # (Maryland: lea_support_duty) has no requirement type, alternative application or waiver: NA; only its
+  # district duty (lea_assist) applies. Maryland is in no model, so the NAs never enter a fit.
   m <- read.csv(POLICY)
-  data.frame(state = m$state, completion_only = as.integer(m$graduation_consequence == "none"),
-             alt_app = as.integer(!grepl("^none", m$alternative_application) & !grepl("citizens", m$alternative_application)),
-             lea_assist = as.integer(m$lea_support == "assist"),
-             staff_waiver = as.integer(staff_waives(m$waiver_by)))
+  out <- data.frame(state = m$state, completion_only = as.integer(m$graduation_consequence == "none"),
+                    alt_app = as.integer(!grepl("^none", m$alternative_application)),
+                    lea_assist = as.integer(m$lea_support == "assist"),
+                    staff_waiver = as.integer(staff_waives(m$waiver_by)))
+  out[m$policy_type == "lea_support_duty", c("completion_only", "alt_app", "staff_waiver")] <- NA
+  out
 }
 
 # ---- Model ---------------------------------------------------------------------------------
@@ -315,6 +324,9 @@ INK_2  <- "#666666"
 BLUE   <- "#257de0"
 RAMP_3 <- c(tight = "#84b9f3", main = "#2370cd", loose = "#0e3d7e")
 OUTCOME_LABEL <- c(fafsa_completion = "FAFSA completion", college_enrollment = "College-going")
+STATE_NAME <- c(LA = "Louisiana", IL = "Illinois", AL = "Alabama", MD = "Maryland", TX = "Texas",
+                CO = "Colorado", CA = "California", IN = "Indiana", NH = "New Hampshire", NE = "Nebraska",
+                OK = "Oklahoma", NY = "New York", NJ = "New Jersey", CT = "Connecticut", PA = "Pennsylvania")
 TRAIT_LABEL <- c(completion_only = "Completion-only policy", alt_app = "Alternative aid application",
                  lea_assist = "Districts must assist", staff_waiver = "Staff can waive")
 
@@ -325,11 +337,25 @@ legend_below <- function(...) {
   legend("bottom", bty = "n", cex = 0.85, horiz = TRUE, ...)
 }
 
-forest_plot <- function(states, hyper, path) {
+save_plot <- function(stem, width, height, draw) {
+  # Draw a figure twice: PNG in output/figures (for pooling_summary.md) and PDF (vector) in output/paper/figures
+  # (for the paper); stem is the file name without extension; size in pixels at 150 dpi.
+  dir.create(PAPER_FIGURES, recursive = TRUE, showWarnings = FALSE)
+  png(file.path(OUTPUT, "figures", paste0(stem, ".png")), width = width, height = height, res = 150); draw(); invisible(dev.off())
+  pdf(file.path(PAPER_FIGURES, paste0(stem, ".pdf")), width = width / 150, height = height / 150); draw(); invisible(dev.off())
+}
+
+lab <- function(x) {
+  # Text label for the current device: pdf() prints '-' as a minus sign, so words like "College-going" get a
+  # soft hyphen (Latin-1 0xAD, which pdf() prints as a hyphen) there.
+  if (names(dev.cur()) == "pdf") gsub("-", "\uad", x, fixed = TRUE) else x
+}
+
+forest_plot <- function(states, hyper, stem) {
   # Covariate model (main prior): each state's estimate (open) with 95% CI, its shrunk effect (filled) with 95%
   # interval, and its fitted center mu + (Z_k - Zbar)'delta (diamond); at the bottom, mu with its 95% interval.
-  png(path, width = 1800, height = 1050, res = 150)
-  op <- par(mfrow = c(1, 2), mar = c(4, 7, 3, 1), oma = c(2.5, 0, 0, 0))
+  save_plot(stem, 1800, 1050, function() {
+  op <- par(mfrow = c(1, 2), mar = c(4, 8.5, 3, 1), oma = c(2.5, 0, 0, 0))
   for (o in unique(states$outcome)) {
     d <- states[states$outcome == o & states$model == "covariate", ]
     d <- d[order(d$beta), ]
@@ -338,10 +364,10 @@ forest_plot <- function(states, hyper, path) {
     y <- seq_len(nrow(d)) + 1
     lo <- d$beta - 1.96 * d$se; hi <- d$beta + 1.96 * d$se
     plot(NA, xlim = range(lo, hi, 0), ylim = c(0.4, max(y) + 0.5), yaxt = "n", bty = "l",
-         xlab = "Effect of dose x post", ylab = "", main = OUTCOME_LABEL[[o]])
+         xlab = expression("Effect of dose" %*% "post"), ylab = "", main = lab(OUTCOME_LABEL[[o]]))
     abline(v = 0, lty = 3, col = "grey60"); abline(h = 1.5, col = "grey85")
-    axis(2, at = y, labels = d$state, las = 1, tick = FALSE)
-    axis(2, at = 1, labels = "Average, mu", las = 1, tick = FALSE, cex.axis = 0.85)
+    axis(2, at = y, labels = STATE_NAME[d$state], las = 1, tick = FALSE)
+    axis(2, at = 1, labels = expression("Average," ~ mu), las = 1, tick = FALSE)
     segments(lo, y + 0.15, hi, y + 0.15, col = INK_2); points(d$beta, y + 0.15, col = INK_2, cex = 1.1)
     segments(d$beta_k_q025, y - 0.15, d$beta_k_q975, y - 0.15, col = BLUE, lwd = 2)
     points(d$beta_k_mean, y - 0.15, pch = 19, col = BLUE, cex = 1.1)
@@ -351,13 +377,14 @@ forest_plot <- function(states, hyper, path) {
   }
   legend_below(legend = c("State estimate (95% CI)", "Pooled state effect (95%)", "State's fitted center"),
                pch = c(1, 19, 23), col = c(INK_2, BLUE, "grey20"), pt.bg = "white")
-  par(op); invisible(dev.off())
+  par(op)
+  })
 }
 
-coef_plot <- function(joint, path) {
+coef_plot <- function(joint, stem) {
   # Covariate model slopes with 95% intervals: one panel per outcome, one row
   # per trait, one point per slope prior (tight, main, loose; SDs halved for enrollment).
-  png(path, width = 1800, height = 900, res = 150)
+  save_plot(stem, 1800, 900, function() {
   op <- par(mfrow = c(1, 2), mar = c(4, 12, 3.5, 1), oma = c(2.5, 0, 0, 0))
   for (o in unique(joint$outcome)) {
     d <- joint[joint$outcome == o & joint$parameter %in% names(TRAIT_LABEL), ]
@@ -366,17 +393,18 @@ coef_plot <- function(joint, path) {
     y <- match(d$parameter, traits) + off[d$slope_prior]
     sds <- tapply(d$slope_sd, d$slope_prior, unique)[names(RAMP_3)]
     plot(NA, xlim = range(d$q025, d$q975, 0), ylim = c(0.5, length(traits) + 0.5), yaxt = "n", bty = "l",
-         xlab = "Slope: difference in effect where the trait = 1", ylab = "", main = OUTCOME_LABEL[[o]])
+         xlab = "Slope: difference in effect where the trait = 1", ylab = "", main = lab(OUTCOME_LABEL[[o]]))
     mtext(sprintf("Slope SD: tight %s, main %s, loose %s", sds[["tight"]], sds[["main"]], sds[["loose"]]),
           side = 3, line = 0.4, cex = 0.8, col = INK_2)
     abline(v = 0, lty = 3, col = "grey60")
-    axis(2, at = seq_along(traits), labels = TRAIT_LABEL[traits], las = 1, tick = FALSE)
+    axis(2, at = seq_along(traits), labels = lab(TRAIT_LABEL[traits]), las = 1, tick = FALSE)
     col <- RAMP_3[d$slope_prior]
     segments(d$q025, y, d$q975, y, col = col, lwd = 2)
     points(d$mean, y, pch = 19, col = col, cex = 1.1)
   }
   legend_below(legend = paste(names(RAMP_3), "slope prior"), pch = 19, col = RAMP_3)
-  par(op); invisible(dev.off())
+  par(op)
+  })
 }
 
 # ---- Main ----------------------------------------------------------------------------------
@@ -391,7 +419,8 @@ if (sys.nframe() == 0L) {
   write.csv(hyper,  file.path(OUTPUT, "tables", "pooling_hyper.csv"),  row.names = FALSE)
   write.csv(states, file.path(OUTPUT, "tables", "pooling_states.csv"), row.names = FALSE)
   write.csv(loo,    file.path(OUTPUT, "tables", "pooling_loo.csv"),    row.names = FALSE)
-  forest_plot(states, hyper, file.path(OUTPUT, "figures", "pooling_forest.png"))
+  write.csv(state_covariates(), file.path(OUTPUT, "tables", "policy_traits.csv"), row.names = FALSE)
+  forest_plot(states, hyper, "pooling_forest")
   main <- hyper[hyper$prior == MAIN_PRIOR & hyper$parameter %in% c("mu", "sigma_beta"), ]
   print(main[, c("input_spec", "outcome", "model", "n_states", "parameter", "mean", "q025", "q975")], row.names = FALSE, digits = 3)
   print(unique(states[, c("outcome", "model", "omega_bar", "lambda_gp")]), row.names = FALSE, digits = 3)
@@ -399,7 +428,7 @@ if (sys.nframe() == 0L) {
   set.seed(20261204)   # own seed, so the joint model never changes the outputs above
   joint <- joint_covariate_rows(est)
   write.csv(joint, file.path(OUTPUT, "tables", "pooling_covariates_joint.csv"), row.names = FALSE)
-  coef_plot(joint, file.path(OUTPUT, "figures", "pooling_covariates_joint.png"))
+  coef_plot(joint, "pooling_covariates_joint")
   print(joint[joint$slope_prior == "main", c("outcome", "parameter", "mean", "q025", "q975", "p_gt0")],
         row.names = FALSE, digits = 3)
 }
