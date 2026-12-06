@@ -10,7 +10,7 @@ with the spec's controls, weights, and school-clustered SEs (steps 6 and 8).
 The class x Z terms let high- and low-Z schools follow different statewide
 trends, so theta compares the dose effect across Z at the same dose, not the
 groups' trends. Versions of Z (DECISIONS 2026-12-04, heterogeneity as in Meager 2019, Sec. V.A):
-  median    1 if the school is above the state median (rural, charter: the indicator)   within-state
+  median    1 if the school is above the state median (rural: the indicator)   within-state
   zscore    (Z - state mean) / state SD, Z winsorized at the state's 1st/99th percentiles  within-state
             (not for binary traits)
   absolute  (Z - common center) / ABSOLUTE_UNITS[trait], same winsorizing; only for traits measured
@@ -21,7 +21,6 @@ so b is the effect at Z = 0 (low group, the state mean, or the common center) an
 Traits from the panel (pre-mandate classes of the sample, school mean; DECISIONS 2026-11-19):
   poverty   share_frl                   rural    NCES locale 41-43 (any pre class)
   hispanic  share_hispanic              size     enroll_total
-  charter   CCD charter flag (any pre class)
 Traits from federal files (step-4 NCES ID; each state uses the newest file whose
 school year ends no later than its reference class, e = -1, else the oldest;
 built in external_traits(), saved to data/derived/school_traits.parquet):
@@ -82,10 +81,9 @@ TRAITS = {
     "hispanic": lambda g: g["share_hispanic"].astype(float).mean(),
     "size": lambda g: g["enroll_total"].astype(float).mean(),
     "rural": lambda g: float(g["locale"].astype(str).str.startswith("4").any()),
-    "charter": lambda g: float(g["charter"].fillna(False).astype(bool).any()),
 }
 EXTERNAL = ["nbhd_poverty", "counselors", "el_share", "dist_2yr", "dist_4yr"]
-BINARY = {"rural", "charter"}
+BINARY = {"rural"}   # charter dropped: only 6-7 states have charter schools (DECISIONS 2026-12-05)
 # One unit of Z in the absolute version, in the trait's levels. FRL poverty is left out: community
 # eligibility and direct certification make the FRL share incomparable across states.
 ABSOLUTE_UNITS = {

@@ -17,20 +17,21 @@ added, so these estimates are preliminary.
 Specifications:
   main         project-design screens (regular or career/technical, not virtual,
                ...); controls: race shares, enrollment and its square (per
-               1,000), FRL share
-  no_frl       as main without the FRL share (Deneault's controls minus ACT)
+               1,000), as Deneault's controls minus ACT (no FRL share: DECISIONS 2026-12-05)
+  frl          as main plus the FRL share (robustness; drops school-years with no FRL count,
+               mostly Community Eligibility schools)
   clean_dose   as main, but dose from the two newest classes before the reference
                class that are not 2020, 2021 (COVID) or 2024 (FAFSA rollout); only
                in states whose dose classes this moves (AL, TX, CA, IN, NH)
   deneault     Deneault's screens (drops only special education; keeps
                alternative and virtual schools) and controls (minus ACT), every
-               state; vs. no_frl it differs only in the screens (robustness)
+               state; vs. main it differs only in the screens (robustness)
   common_window  as main on the common window e = -3 ... 0 in every state
                (in_window_common, its own balance and senior-share screens); the
                main input to the cross-state pooling (DECISIONS 2026-11-15)
 
 Colorado (design undecided) and Maryland (no FAFSA requirement) are left out
-(EXCLUDE_STATES). In states listed in NO_FRL_STATES (none now), main drops the FRL share
+(EXCLUDE_STATES). In states listed in NO_FRL_STATES (none now), frl drops the FRL share
 because a window class has no FRL data; Illinois's 2020-21 gap in CCD is filled from
 ISBE's low-income count in step 4. The `controls` column of the output records which set was used.
 
@@ -63,13 +64,13 @@ BASE_CONTROLS = ["share_white", "share_black", "share_hispanic", "share_asian", 
 CLEAN_SCREENS = [("f_dose_clean_ok" if f == "f_dose_ok" else f) for f in DESIGN_SCREENS]
 COMMON_SCREENS = [(f + "_common" if f in ("f_balanced", "f_senior_share_ok") else f) for f in DESIGN_SCREENS]
 SPECS = {
-    "main": (DESIGN_SCREENS, BASE_CONTROLS + ["share_frl"]),
-    "no_frl": (DESIGN_SCREENS, BASE_CONTROLS),
+    "main": (DESIGN_SCREENS, BASE_CONTROLS),
+    "frl": (DESIGN_SCREENS, BASE_CONTROLS + ["share_frl"]),
     "deneault": (DENEAULT_SCREENS, BASE_CONTROLS),
-    "clean_dose": (CLEAN_SCREENS, BASE_CONTROLS + ["share_frl"]),
-    "common_window": (COMMON_SCREENS, BASE_CONTROLS + ["share_frl"]),
+    "clean_dose": (CLEAN_SCREENS, BASE_CONTROLS),
+    "common_window": (COMMON_SCREENS, BASE_CONTROLS),
 }
-FRL_SPECS = {"main", "clean_dose", "common_window"}   # specs whose controls include the FRL share
+FRL_SPECS = {"frl"}   # specs whose controls include the FRL share
 
 
 def spec_panel(df, spec):

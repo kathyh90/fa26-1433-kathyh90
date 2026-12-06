@@ -232,7 +232,6 @@ rf = load_step8()
 # Louisiana replication of Deneault (2023), one step at a time toward her specification (paper appendix):
 # (label, steps 6/8 spec, college-going outcome). FAFSA completion is fcr in every step.
 DENEAULT_STEPS = [("Window 2015-2019 (main specification)", "main", "enroll"),
-                  ("No free/reduced-price lunch control", "no_frl", "enroll"),
                   ("Deneault's sample screens", "deneault", "enroll"),
                   ("Deneault's outcome: share of the 9th-grade cohort enrolled", "deneault", "penroll"),
                   ("Common window (e = -3 to 0)", "common_window", "enroll")]

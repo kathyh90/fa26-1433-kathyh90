@@ -2,6 +2,25 @@
 
 Record consequential choices about data, samples, variables, and methods. Newest first.
 
+## 2026-12-05: Main specification drops the FRL control (Deneault's controls)
+
+- **Decision:** (user) `main`, `clean_dose` and `common_window` (and so the event studies, pooling, heterogeneity, graduation and the Louisiana replication) use Deneault's controls without ACT: race shares, enrollment and its square. The FRL share moves to a robustness spec `frl` (was: `no_frl` was the robustness spec). The Louisiana replication drops its "No FRL control" step (now 4 steps). The FRL share is still the poverty heterogeneity trait (pre-mandate school mean) and a summary statistic.
+- **Reason:** school fixed effects absorb a school's FRL level, so the control used only year-to-year FRL changes, mostly reporting changes (e.g., a switch to the Community Eligibility Provision). Rows with no FRL count dropped out of every FRL-controlled regression, and those are disproportionately CEP schools: in Nebraska 10-17% of rows in 2023-2025 (34 of 45 missing rows in 2025 were CEP schools, incl. 7 Omaha high schools), with pre-mandate FRL 0.59 vs. 0.37 and higher dose. First-stage schools lost to the FRL control: NY 70, TX 37, NE 22, NJ 10, AL 7, IN 7, IL 6, OK 1. Deneault (2023) does not control for FRL.
+- **Result (common window, the pooling input):** state first stages move by at most 0.015 except Nebraska (0.111 -> 0.070, 197 -> 218 schools); reduced forms by at most 0.004. Pooled FAFSA completion mu 0.197 -> 0.194 [0.139, 0.251], sigma_beta 0.074 -> 0.077; college-going mu 0.053 -> 0.052 [0.022, 0.084]. Covariate model: FAFSA sigma_beta 0.060 -> 0.068, slopes move by at most 0.005, all intervals still include 0. Graduation mu 0.029 -> 0.025 [-0.039, 0.089], sigma_beta 0.083 -> 0.090. FRL heterogeneity (FAFSA, median) 0.094 -> 0.095 [0.023, 0.181]; size -0.158 -> -0.150. Pre-trend rejections unchanged (no-dose test: FAFSA 10 of 11, college-going 6). baggr matches all 28 rows.
+- **Affects:** `code/06_first_stage.py` (`SPECS`, `FRL_SPECS`), `code/11_event_study.py` (`DENEAULT_STEPS`), `code/10_export_tables.py` (Tables 2-3 columns and notes), every estimate in `output/`, codebook, `code/README.md`, `tests/test_pipeline.py` (`test_results_cover_louisiana_specs`: spec renamed `no_frl` -> `frl`).
+
+## 2026-12-05: Table 1 shows only implementation year and the four model traits
+
+- **Decision:** (user) Paper Table 1 (`policy_design_table`) drops the "Requirement applies to" column (`requirement_on`) and the regulatory marker (`adoption`); the paper does not study either. Columns renamed to the user's layout: Implementation Year, Requirement Type, Alternative Option? (check mark, like the other traits; the application names are in the appendix state-laws table), Required LEA Assistance?, Ability for Staff to Waive?. Markers renumbered: ^1 Maryland (support duty only), ^2 Colorado (grantee schools only); * repealed unchanged. Louisiana's `alternative_application` in `state_mandates.csv` spells out "Taylor Opportunity Program for Students (TOPS) Award" (was "TOPS award"); `alt_app` is unchanged.
+- **Affects:** `code/10_export_tables.py` (`app_name`, `policy_design_table`), `data/policy/state_mandates.csv` (LA label), `output/paper/tables/policy-design.tex`, `appendix-state-laws.tex`, `results_tables.html`, codebook.
+
+## 2026-12-05: Charter dropped from the heterogeneity analysis
+
+- **Decision:** (user) `charter` is removed from step 15's traits (`TRAITS`, `BINARY`) and from the heterogeneity labels in steps 10 and 14. It stays in the summary statistics (Table 1A/1B).
+- **Reason:** only 7 (FAFSA completion) and 6 (college-going) states have enough charter schools to estimate it; pooled theta 0.165 [-0.063, 0.389], new-state interval [-0.45, 0.78].
+- **Result:** the other traits' pooled mu move by at most 0.001 (simulation noise: the draws follow a different random sequence).
+- **Affects:** `code/15_heterogeneity.py`, `code/10_export_tables.py`, `code/14_pooling_report.R`, `heterogeneity_by_state.csv`, `heterogeneity_pretrends.csv`, `pooling_heterogeneity*.csv`, Tables 7A-7F and A2, `pooling_summary`, codebook.
+
 ## 2026-12-05: alt_app counts any alternative aid application; Maryland's traits NA
 
 - **Decision:** (user) `alt_app` = 1 when any aid application other than the FAFSA satisfies the requirement, not only one for students who cannot file a FAFSA: Louisiana's TOPS application (for citizens) now counts (alt_app: LA, IL, TX, CO, CA, NY, NJ, CT). In `policy_traits.csv`, Maryland (no student requirement) has NA for `completion_only`, `alt_app` and `staff_waiver`; only `lea_assist` applies (Table 1 shows N/A). `lea_assist` stays `assist` only (information is not assistance; user).

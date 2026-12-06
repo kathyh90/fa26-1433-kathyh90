@@ -97,7 +97,7 @@ WINDOWS = {
 DIMENSIONS = {
     "poverty": "Free/reduced-price lunch share", "nbhd_poverty": "Neighborhood poverty (EDGE)",
     "hispanic": "Hispanic share", "el_share": "English-learner share", "size": "Enrollment",
-    "rural": "Rural (vs. not)", "charter": "Charter (vs. not)", "counselors": "Counselors per 100 students",
+    "rural": "Rural (vs. not)", "counselors": "Counselors per 100 students",
     "dist_2yr": "Distance to nearest public 2-year college", "dist_4yr": "Distance to nearest public 4-year college",
 }
 # One unit of Z in the absolute version (15_heterogeneity.ABSOLUTE_UNITS), for Tables 7E/7F.
@@ -270,23 +270,23 @@ def spec_cell(d, spec):
 
 
 def first_stage_table():
-    """Table 2: main, no-FRL, and common-window (pooling input) first stage by state, with sample descriptors."""
+    """Table 2: main, FRL-control, and common-window (pooling input) first stage by state, with sample descriptors."""
     fs = pd.read_csv(TABLES / "first_stage_by_state.csv")
     rows = []
     for st in [s for s in STUDY_STATES if s in set(fs["state"])]:
         d = fs[fs["state"] == st].set_index("spec")
         m = d.loc["main"]
-        rows.append([STATE_NAMES[st], coef(m.beta, m.se, m.p), coef(*d.loc["no_frl", ["beta", "se", "p"]]),
+        rows.append([STATE_NAMES[st], coef(m.beta, m.se, m.p), coef(*d.loc["frl", ["beta", "se", "p"]]),
                      spec_cell(d, "common_window"), num(m.mean_fcr_pre), num(m.mean_dose), count(m.n_schools), m.classes])
         if "deneault" in d.index:
             r = d.loc["deneault"]
-            rows.append([f"{STATE_NAMES[st]} (Deneault screens)", "", coef(r.beta, r.se, r.p), "",
+            rows.append([f"{STATE_NAMES[st]} (Deneault screens)", coef(r.beta, r.se, r.p), "", "",
                          num(r.mean_fcr_pre), num(r.mean_dose), count(r.n_schools), r.classes])
-    return Table(["State", "Main", "No FRL", "Common window (pooling input)", "Pre-mandate completion", "Mean dose", "Schools", "Classes"], rows)
+    return Table(["State", "Main", "FRL control", "Common window (pooling input)", "Pre-mandate completion", "Mean dose", "Schools", "Classes"], rows)
 
 
 def reduced_form_table():
-    """Table 3: reduced form (main, no-FRL), first stage on the same sample, ratio,
+    """Table 3: reduced form (main, FRL control), first stage on the same sample, ratio,
     and schools before and after requiring the outcome."""
     rf = pd.read_csv(TABLES / "reduced_form_by_state.csv")
     rows = []
@@ -298,14 +298,13 @@ def reduced_form_table():
             r = d.loc[spec]
             label = STATE_NAMES[st] if spec == "main" else \
                 f"{STATE_NAMES[st]} (Deneault screens{', penroll' if r.outcome == 'penroll' else ''})"
-            # Deneault's spec has no FRL control, so it sits in the no-FRL column (as in Table 2)
-            main_cell, no_frl = ((coef(r.beta, r.se, r.p), coef(*d.loc["no_frl", ["beta", "se", "p"]]))
-                                 if spec == "main" else ("", coef(r.beta, r.se, r.p)))
-            rows.append([label, main_cell, no_frl, spec_cell(d, "common_window") if spec == "main" else "",
+            # Deneault's spec has no FRL control, like main, so it sits in the main column (as in Table 2)
+            frl = coef(*d.loc["frl", ["beta", "se", "p"]]) if spec == "main" else ""
+            rows.append([label, coef(r.beta, r.se, r.p), frl, spec_cell(d, "common_window") if spec == "main" else "",
                          coef(r.fs_beta, r.fs_se, 1.0),  # no p in the CSV: no stars
                          f"{r.rf_fs_ratio:.2f}", num(r.mean_y_pre),
                          f"{r.schools_first_stage_sample:,} → {r.n_schools:,}", r.classes])
-    table = Table(["State", "Reduced form: main", "Reduced form: no FRL",
+    table = Table(["State", "Reduced form: main", "Reduced form: FRL control",
                         "Reduced form: common window (pooling input)", "First stage, same sample",
                         "RF / FS", "Pre-mandate enrollment", "Schools (FS → RF)", "Classes"], rows)
     used = [w for w in WINDOWS if w in set(rf["window"])]
@@ -526,28 +525,24 @@ def school_year(y):
 
 def policy_design_table():
     """Paper Table 1: each state's requirement design, in adoption order: implementation year
-    (`effective_school_year`), who the requirement falls on (`requirement_on`), and the joint pooling model's
-    four policy traits exactly as step 12 codes them (policy_traits.csv): requirement type (Completion where
-    the diploma is not withheld: completion_only), alternative application for students who cannot file a FAFSA
-    (alt_app), districts must assist students (lea_assist), school or district staff can waive (staff_waiver).
-    Maryland has no student requirement: its other traits are NA in policy_traits.csv, shown as N/A. Markers (keyed to the paper's
-    notes): * repealed (`notes` mention a repeal); ^1 regulatory (`adoption`); ^2 support duty only (Maryland);
-    ^3 grantee schools only (Colorado)."""
+    (`effective_school_year`) and the joint pooling model's four policy traits exactly as step 12 codes them
+    (policy_traits.csv): requirement type (Completion where the diploma is not withheld: completion_only),
+    alternative application (alt_app; the names are in the appendix state-laws table), districts must
+    assist students (lea_assist), school or district staff can waive (staff_waiver). Maryland has no student
+    requirement: its other traits are NA in policy_traits.csv, shown as N/A. Markers (keyed to the paper's notes):
+    * repealed (`notes` mention a repeal); ^1 support duty only (Maryland); ^2 grantee schools only (Colorado)."""
     pol = pd.read_csv(POLICY).merge(pd.read_csv(TABLES / "policy_traits.csv"), on="state", validate="1:1")
     pol = pol.assign(order=pol["state"].map(STUDY_STATES.index)).sort_values("order")
-    marks = {"lea_support_duty": "^{2}", "grant_schools_only": "^{3}"}
+    marks = {"lea_support_duty": "^{1}", "grant_schools_only": "^{2}"}
     check = lambda x: "N/A" if pd.isna(x) else "✓" if x == 1 else ""   # NA: the trait does not apply (Maryland)
     rows = []
     for r in pol.itertuples():
-        state = (STATE_NAMES[r.state] + ("*" if "repeal" in str(r.notes).lower() else "")
-                 + ("^{1}" if r.adoption == "regulatory" else "") + marks.get(r.policy_type, ""))
-        on = r.requirement_on[0].upper() + r.requirement_on[1:]
-        on = "Public high school seniors" if r.requirement_on == "students" else on
+        state = STATE_NAMES[r.state] + ("*" if "repeal" in str(r.notes).lower() else "") + marks.get(r.policy_type, "")
         kind = "N/A" if pd.isna(r.completion_only) else "Completion" if r.completion_only else "Graduation"
-        rows.append([state, school_year(r.effective_school_year), html.escape(on), kind, check(r.alt_app),
-                     check(r.lea_assist), check(r.staff_waiver)])
-    return Table(["State", "Implementation year", "Requirement applies to", "Requirement type",
-                  "Alternative application", "Districts must assist", "Staff can waive"], rows, "llp{3.6cm}cccc")
+        rows.append([state, school_year(r.effective_school_year), kind, check(r.alt_app), check(r.lea_assist),
+                     check(r.staff_waiver)])
+    return Table(["State", "Implementation Year", "Requirement Type", "Alternative Option?",
+                  "Required LEA Assistance?", "Ability for Staff to Waive?"], rows, "lllccc")
 
 
 def state_selection_table():
@@ -868,11 +863,12 @@ def main():
         "<p class='note'>Notes: Each cell is the coefficient on dose × post from a separate regression of the FAFSA "
         "completion rate (completions ÷ CCD grade-12 enrollment, capped at 1) with school and class fixed effects, "
         "weighted by pre-mandate students per grade; standard errors clustered by school in parentheses. Controls: "
-        "race shares, enrollment and its square, and (main) the free/reduced-price lunch share; Illinois's main "
-        "specification omits it because CCD has no FRL data for its first covered class. Dose = 1 − mean completion "
+        "race shares, enrollment and its square, as in Deneault (2023) without ACT; the FRL-control column adds the "
+        "free/reduced-price lunch share, which drops school-years with no FRL count (mostly Community Eligibility "
+        "schools). Dose = 1 − mean completion "
         "in the two dose classes. Sample: regular and career/technical public high schools, never virtual, "
-        "with no window class in which seniors exceed 75% of grades 9-12 (main and no FRL); the Deneault-screens rows drop only special-education schools, keeping alternative "
-        "and virtual schools, with the no-FRL controls. Colorado and Maryland (no FAFSA requirement) are excluded. Main and no FRL use Deneault's window "
+        "with no window class in which seniors exceed 75% of grades 9-12 (main and FRL control); the Deneault-screens rows drop only special-education schools, keeping alternative "
+        "and virtual schools, with the main controls. Colorado and Maryland (no FAFSA requirement) are excluded. Main and FRL control use Deneault's window "
         "(e = -4 to +1 where available); the common window (e = -3 to 0 in every state, main controls) is the input to "
         "the pooling, so its estimates match the pooling report's own estimates. Preliminary: grade-12 enrollment denominator. "
         "* p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
@@ -921,7 +917,7 @@ def main():
         "<p class='note'>Notes: Each cell is θ, the coefficient on dose × post × Z, from a separate regression per "
         "state, outcome and trait that adds class × Z fixed effects to the common-window (e = -3 to 0) specification "
         "of Tables 2 and 3 (standard errors clustered by school in parentheses): how much larger the dose × post effect is in schools above the state's median of the trait "
-        "(rural and charter: the indicator) than in schools below it, at the same dose. Traits are school means over the "
+        "(rural: the indicator) than in schools below it, at the same dose. Traits are school means over the "
         "pre-mandate sample classes. Pooled across states in output/pooling_summary.html (section 12); the per-SD "
         "version and the group pre-trend tests are in output/tables/heterogeneity_by_state.csv and "
         "heterogeneity_pretrends.csv. Caveat: the dose classes make up part of the window, so traits correlated with "
@@ -978,7 +974,7 @@ def main():
         "blank for Colorado and Maryland (excluded) and Connecticut and Pennsylvania (first covered class 2027). "
         "With 11 estimated states, the comparison is descriptive. * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
         "<h1>Appendix: robustness and sensitivity checks</h1>",
-        "<p class='note'>Window (Deneault vs. common), the no-FRL controls and Deneault's sample screens are in "
+        "<p class='note'>Window (Deneault vs. common), the FRL control and Deneault's sample screens are in "
         "Tables 2 and 3; the graduate denominator in Table 4; the dose moved off the COVID and 2024 classes in "
         "Table 5; the graduation outcome and its pre-trends in Table 6.</p>",
         "<h2>Table A1. Event-study pre-trend tests, by state</h2>", show("pretrends", pretrend_table()),
@@ -993,7 +989,7 @@ def main():
         "<h2>Table A2A. Pre-trend tests by trait group: FAFSA completion</h2>", show("heterogeneity-pretrends-fafsa", het_pretrend_table("fcr")),
         "<h2>Table A2B. Pre-trend tests by trait group: college enrollment</h2>", show("heterogeneity-pretrends-college", het_pretrend_table("enroll")),
         "<p class='note'>Notes: Each cell is 'low / high': the no-dose-classes pre-trend p-value (Table A1) of the "
-        "event study run separately on schools below and above the state's median of the trait (rural, charter: "
+        "event study run separately on schools below and above the state's median of the trait (rural: "
         "the indicator), for the heterogeneity estimates of Tables 7A-7F "
         "(output/tables/heterogeneity_pretrends.csv). A trait's θ is credible only if both groups pass. Blank: "
         "no class other than the dose and reference classes to test (Louisiana), or no variation in the trait.</p>",

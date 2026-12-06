@@ -726,9 +726,9 @@ class TestFirstStage:
 
     @needs_results
     def test_results_cover_louisiana_specs(self):
-        """Louisiana has the main, no-FRL, Deneault-screen, and common-window estimates."""
+        """Louisiana has the main, FRL-control, Deneault-screen, and common-window estimates."""
         out = pd.read_csv(first_stage.OUT)
-        assert set(out.loc[out["state"] == "LA", "spec"]) == {"main", "no_frl", "deneault", "common_window"}
+        assert set(out.loc[out["state"] == "LA", "spec"]) == {"main", "frl", "deneault", "common_window"}
         assert out["se"].gt(0).all() and "CO" not in set(out["state"])
 
 
@@ -1495,7 +1495,7 @@ class TestHeterogeneity:
         assert not h.duplicated(["state", "outcome", "dimension", "version"]).any()
         m = h.query("version == 'median'")
         assert np.allclose(m["beta_high"], m["beta"] + m["theta"])
-        cont = m[~m["dimension"].isin(heterogeneity.BINARY)]   # binary traits (rural, charter) are not split at the median
+        cont = m[~m["dimension"].isin(heterogeneity.BINARY)]   # binary traits (rural) are not split at the median
         share = cont["n_high"] / cont["n_schools"]
         assert share.between(0.4, 0.6).all()
         assert (h["theta_se"] > 0).all() and set(h["outcome"]) <= {"fcr", "enroll"}
