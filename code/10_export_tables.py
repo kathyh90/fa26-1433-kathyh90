@@ -39,8 +39,8 @@ Paper Table 5: pooled average and spread across states, no-covariate and joint m
 Paper Table 6: the joint model's covariate slopes δ, by outcome (step 12).
 Paper Table 7: posterior predictive effect for a new state, Connecticut and Pennsylvania (step 12).
 Paper appendix tables (the draft appendix's list; HTML section "Paper appendix tables"): dose and
-estimation windows (step 5 policy timing), state law citations (state_mandates.csv), graduation
-outcome (step 17), Louisiana replication of Deneault (2023) (steps 6, 8), the forest plot's numbers
+estimation windows (step 5 policy timing), state law citations (state_mandates.csv), the FRL share control next
+to the main estimate (steps 6, 8), graduation outcome (step 17), Louisiana replication of Deneault (2023) (steps 6, 8), the forest plot's numbers
 (step 12), and pooled heterogeneity by trait (step 16).
 
 Writes output/tables/results_tables.html, and each table as a LaTeX tabular (booktabs, no
@@ -673,6 +673,17 @@ def paper_graduation_table():
                   "Pre-requirement graduation rate", "Mean dose", "Schools", "Classes"], rows)
 
 
+def frl_control_table(csv):
+    """Paper appendix: main estimate next to the same specification with the FRL-share control, by state
+    (step 6 first_stage_by_state.csv or step 8 reduced_form_by_state.csv; specs main and frl). The FRL
+    control drops school-years with no FRL count, so each column shows its own number of schools."""
+    est = pd.read_csv(TABLES / csv).query("spec in ['main', 'frl']").set_index(["state", "spec"])
+    rows = [[STATE_NAMES[s], coef(*est.loc[(s, "main"), ["beta", "se", "p"]]), coef(*est.loc[(s, "frl"), ["beta", "se", "p"]]),
+             count(est.loc[(s, "main"), "n_schools"]), count(est.loc[(s, "frl"), "n_schools"]), est.loc[(s, "main"), "classes"]]
+            for s in STUDY_STATES if (s, "main") in est.index]
+    return Table(["State", "Main", "FRL control", "Schools: main", "Schools: FRL control", "Classes"], rows)
+
+
 # Deneault (2023) Table 2, columns 2 and 4 (with controls): (beta, SE). Her 2018 and 2019 effects are shown only as
 # points in her Figure 2, with no printed values.
 DENEAULT_PUBLISHED = {"fafsa_completion": (0.421, 0.059), "college_enrollment": (0.133, 0.033)}
@@ -871,6 +882,10 @@ def main():
         "<h1>Paper appendix tables</h1>",
         "<h2>Paper Appendix: Dose and estimation windows</h2>", show("appendix-dose-windows", dose_windows_table()),
         "<h2>Paper Appendix: State laws</h2>", show("appendix-state-laws", state_laws_table()),
+        "<h2>Paper Appendix: FRL share control, FAFSA completion</h2>",
+        show("appendix-frl-fafsa", frl_control_table("first_stage_by_state.csv")),
+        "<h2>Paper Appendix: FRL share control, college-going</h2>",
+        show("appendix-frl-college", frl_control_table("reduced_form_by_state.csv")),
         "<h2>Paper Appendix: Outcome as graduation rate</h2>", show("appendix-graduation", paper_graduation_table()),
         "<h2>Paper Appendix: Replicating Deneault's Louisiana results</h2>",
         show("appendix-deneault-replication", deneault_replication_table()),

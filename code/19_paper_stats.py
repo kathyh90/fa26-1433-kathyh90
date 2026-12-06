@@ -8,6 +8,7 @@ Writes output/paper/stats/<name>.txt (the formatted value only); paper/paper.qmd
   code/config.py                                                   sample screens (Section 2)
   output/tables/first_stage_by_state.csv, reduced_form_by_state.csv  state estimates (Sections 1-3)
   output/tables/pooling_hyper.csv                                  pooling results (Section 4)
+  output/tables/pooling_baggr_check.csv                            baggr cross-check (appendix; optional step 13)
 Counts of states are written as words ("eleven"); `<name>-cap` is the same word capitalized, for the
 start of a sentence. Percentage-point versions (`-pp`) are 100 x the coefficient rounded as in the tables.
 
@@ -103,6 +104,20 @@ def pooling_stats():
         write_count(f"n-negative-delta-{tag}", int((deltas.round(3) < 0).sum()))
 
 
+def baggr_stats():
+    """Appendix: how closely baggr's MCMC fit (optional step 13) reproduces the exact pooling results: the largest
+    absolute gap between the two posterior means, and how many parameters it compares. Skipped when the
+    check has not been run (baggr not installed)."""
+    path = TABLES / "pooling_baggr_check.csv"
+    if not path.exists():
+        print("  pooling_baggr_check.csv not found (step 13 skipped): no baggr statistics")
+        return
+    b = pd.read_csv(path)
+    write("baggr-max-diff", f"{(b['exact_mean'] - b['baggr_mean']).abs().max():.4f}")
+    write("baggr-n-params", len(b))
+    write("baggr-n-match", int(b["match"].sum()))
+
+
 def main():
     STATS.mkdir(parents=True, exist_ok=True)
     for old in STATS.glob("*.txt"):   # rewrite every file each run, so none is left from an earlier run
@@ -111,6 +126,7 @@ def main():
     data_stats()
     state_stats()
     pooling_stats()
+    baggr_stats()
     files = sorted(STATS.glob("*.txt"))
     print(f"Wrote {len(files)} statistics to {STATS.relative_to(ROOT)}:")
     for f in files:
