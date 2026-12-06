@@ -21,3 +21,12 @@ STATE_NAMES = {"LA": "Louisiana", "IL": "Illinois", "AL": "Alabama", "MD": "Mary
 # State FIPS codes of the study states (for APIs keyed by FIPS).
 STATE_FIPS = {"LA": 22, "IL": 17, "AL": 1, "MD": 24, "TX": 48, "CO": 8, "CA": 6, "IN": 18,
               "NH": 33, "NE": 31, "OK": 40, "NY": 36, "NJ": 34, "CT": 9, "PA": 42}
+
+# Sample screens (step 5), shared so the paper reports the values the code applies.
+SENIOR_SHARE_MAX = 0.75   # seniors / grades 9-12 above this, in a school offering grade 9: not a graduating class
+STUDENT_TEACHER_MIN, STUDENT_TEACHER_MAX = 5, 100   # plausible students per FTE teacher
+
+# Left out of every estimate (step 6 on): CO until its covered-vs-uncovered design is decided;
+# MD has no FAFSA requirement (county boards must only encourage and assist; Md. Code Educ. § 7-212).
+# Remove a state here to put it back.
+EXCLUDE_STATES = {"CO", "MD"}

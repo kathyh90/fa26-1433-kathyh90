@@ -45,14 +45,10 @@ import duckdb
 import pandas as pd
 import pyfixest as pf
 
-from config import DERIVED, OUTPUT, STUDY_STATES
+from config import DERIVED, EXCLUDE_STATES, OUTPUT, STUDY_STATES   # EXCLUDE_STATES: see config.py
 
 PANEL = DERIVED / "analysis_panel.parquet"
 OUT = OUTPUT / "tables" / "first_stage_by_state.csv"
-# Left out of every estimate: CO until its covered-vs-uncovered design is decided;
-# MD has no FAFSA requirement (county boards must only encourage and assist;
-# Md. Code Educ. § 7-212). Remove a state here to put it back.
-EXCLUDE_STATES = {"CO", "MD"}
 # Main spec without FRL where a window class lacks FRL data. Empty since Illinois's
 # 2020-21 FRL is filled from ISBE in step 4 (DECISIONS 2026-11-19).
 NO_FRL_STATES = set()

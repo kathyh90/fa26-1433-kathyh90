@@ -100,6 +100,19 @@ def load_step8():
     return module
 
 
+def check_reference_class(df):
+    """Stop if an estimated state's reference class (step 5) is not the class before its first covered class.
+
+    The event study omits e = REF = -1, so it is the reference class only when reference_class equals
+    first_covered_class - 1. Step 5 skips a partial-rollout class when it picks the reference class
+    (only Colorado has one, and it is excluded), which would make the two differ."""
+    est = df[~df["state"].isin(rf.fs.EXCLUDE_STATES)]
+    bad = est.loc[est["reference_class"] - est["first_covered_class"] != REF, "state"].unique()
+    if len(bad):
+        raise ValueError(f"reference class is not e = {REF} in {sorted(bad)}: measure event time from "
+                         "reference_class there, or exclude the state")
+
+
 def es_name(k):
     """Regressor name for event time k (e.g. es_m3, es_p0)."""
     return f"es_{'m' if k < 0 else 'p'}{abs(k)}"
@@ -268,6 +281,7 @@ def deneault_replication(df):
 
 def main():
     df = rf.prepare(rf.merge_outcomes())
+    check_reference_class(df)
     deneault_replication(df)
     g = rf.with_graduate_denominator(df)
     coef_rows, test_rows, clean_e = [], [], {}

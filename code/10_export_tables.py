@@ -28,8 +28,8 @@ Table A4: joint requirement-trait pooling model at the tight, main and loose slo
 Table A5: leave-one-state-out predictions vs. each state's estimate (steps 12, 18).
 
 Coefficients show the standard error (clustered by school) below them in
-parentheses; * p<0.10, ** p<0.05, *** p<0.01. The HTML uploads to Google Drive
-as a Google Doc (Drive converts headings and tables to native formatting).
+parentheses; * p<0.10, ** p<0.05, *** p<0.01. No script uploads the HTML; it can be uploaded to
+Google Drive by hand, and Drive converts it to a Google Doc (headings and tables become native formatting).
 
 Paper tables (the draft's numbering; HTML section "Paper tables"):
 Paper Table 1: requirement designs of the 15 states (data/policy/state_mandates.csv).
@@ -59,7 +59,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from config import OUTPUT, PAPER, ROOT, STATE_NAMES, STUDY_STATES
+from config import EXCLUDE_STATES, OUTPUT, PAPER, ROOT, SENIOR_SHARE_MAX, STATE_NAMES, STUDY_STATES
 
 TABLES = OUTPUT / "tables"
 TEX = PAPER / "tables"   # LaTeX tables the paper reads
@@ -109,6 +109,12 @@ ABSOLUTE_UNIT_LABELS = {
 STYLE = ("<style>body{font-family:Arial;font-size:10pt} table{border-collapse:collapse;font-size:8pt} "
          "td,th{border:1px solid #999;padding:2px 5px;text-align:center} td:first-child{text-align:left}"
          " p.note{font-size:8pt}</style>")
+
+
+def join_names(codes):
+    """State codes -> 'A', 'A and B' or 'A, B and C' (full names, in STUDY_STATES order)."""
+    names = [STATE_NAMES[s] for s in STUDY_STATES if s in set(codes)]
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
 
 
 def stars(p):
@@ -831,12 +837,19 @@ def main():
     drops = "; ".join(f"{STATE_NAMES[r.state]} {r.dropped_no_outcome} with no outcome, "
                       f"{r.dropped_partial_outcome} missing some classes"
                       for r in rf.itertuples() if r.dropped_no_outcome + r.dropped_partial_outcome)
+    fs_states = set(pd.read_csv(TABLES / "first_stage_by_state.csv")["state"])
     # First-stage states without a reduced form: no post-mandate outcome yet
-    missing = [STATE_NAMES[s] for s in STUDY_STATES
-               if s in set(pd.read_csv(TABLES / "first_stage_by_state.csv")["state"]) - set(rf["state"])]
-    names = " and ".join([", ".join(missing[:-1]), missing[-1]] if len(missing) > 1 else missing)
-    no_post = (f"{names} {'have' if len(missing) > 1 else 'has'} no post-mandate outcome yet; " if missing
-               else "Every first-stage state has a post-mandate outcome; ")
+    missing = fs_states - set(rf["state"])
+    no_post = (f"{join_names(missing)} {'have' if len(missing) > 1 else 'has'} no post-mandate outcome yet; "
+               if missing else "Every first-stage state has a post-mandate outcome; ")
+    excluded = join_names(EXCLUDE_STATES)   # left out by design (config.py)
+    # Not excluded but not estimated: no covered class in the FSA data yet
+    pending = set(STUDY_STATES) - EXCLUDE_STATES - fs_states
+    pending_first = sorted(pd.read_csv(POLICY).set_index("state").loc[sorted(pending), "first_covered_class"]
+                           .astype(int).unique())
+    pending_note = (f"{join_names(pending)} (first covered class {' and '.join(map(str, pending_first))})"
+                    if pending else "")
+    senior_pct = f"{SENIOR_SHARE_MAX:.0%}"
     parts = [
         "<h1>Paper tables</h1>",
         "<p class='note'>The draft's Tables 1-7, from the same results as the tables below; notes are in the "
@@ -889,8 +902,8 @@ def main():
         "free/reduced-price lunch share, which drops school-years with no FRL count (mostly Community Eligibility "
         "schools). Dose = 1 − mean completion "
         "in the two dose classes. Sample: regular and career/technical public high schools, never virtual, "
-        "with no window class in which seniors exceed 75% of grades 9-12 (main and FRL control); the Deneault-screens rows drop only special-education schools, keeping alternative "
-        "and virtual schools, with the main controls. Colorado and Maryland (no FAFSA requirement) are excluded. Main and FRL control use Deneault's window "
+        f"with no window class in which seniors exceed {senior_pct} of grades 9-12 (main and FRL control); the Deneault-screens rows drop only special-education schools, keeping alternative "
+        f"and virtual schools, with the main controls. {excluded} are excluded. Main and FRL control use Deneault's window "
         "(e = -4 to +1 where available); the common window (e = -3 to 0 in every state, main controls) is the input to "
         "the pooling, so its estimates match the pooling report's own estimates. Preliminary: grade-12 enrollment denominator. "
         "* p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
@@ -900,7 +913,7 @@ def main():
         "outcome in every one of them. The first stage is re-estimated on the same sample (main specification; standard "
         "error only, no stars), and RF / FS is the ratio of the two coefficients (no standard error); both use the main "
         "specification. The common-window column is the reduced form over e = -3 to 0, the input to the pooling. "
-        f"{no_post}Connecticut and Pennsylvania outcomes are not built; Colorado and Maryland are excluded. "
+        f"{no_post}{join_names(pending)} outcomes are not built; {excluded} are excluded. "
         f"Outcomes differ by state, so coefficients compare within a state, not across states: {defs}. "
         f"Schools dropped by the outcome requirement (main): {drops}. "
         "* p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
@@ -993,8 +1006,8 @@ def main():
         "information only, or direct students to assistance; opt-out forms only; grant-funded support at grantee "
         "schools; none stated (EdTrust describes no district duty for the covered classes). California and New Hampshire "
         "checked against the statute text; other states from EdTrust. Estimates as in Table 8; "
-        "blank for Colorado and Maryland (excluded) and Connecticut and Pennsylvania (first covered class 2027). "
-        "With 11 estimated states, the comparison is descriptive. * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
+        f"blank for {excluded} (excluded) and {pending_note}. "
+        f"With {len(fs_states)} estimated states, the comparison is descriptive. * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
         "<h1>Appendix: robustness and sensitivity checks</h1>",
         "<p class='note'>Window (Deneault vs. common), the FRL control and Deneault's sample screens are in "
         "Tables 2 and 3; the graduate denominator in Table 4; the dose moved off the COVID and 2024 classes in "

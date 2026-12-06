@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild all derived data from the saved raw files in data/raw/.
+# Rebuild all derived data, results, and the paper (paper/paper.pdf) from the saved raw files in data/raw/.
 # Raw files are fetched separately with code/00_download_raw_data.py (see README).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -32,4 +32,6 @@ Rscript code/18_pool_graduation.R   # pool the graduation estimates across state
 # Reports last: they read the outputs of steps 6-18.
 uv run --locked python code/10_export_tables.py   # formatted Tables 1-7 for the paper, output/tables/results_tables.html
 Rscript code/14_pooling_report.R   # plain-language summary of the pooling results, output/pooling_summary.md
+uv run --locked python code/19_paper_stats.py   # numbers quoted in the paper's text, output/paper/stats/*.txt
+(cd paper && quarto render paper.qmd)   # paper/paper.pdf from paper/paper.qmd and output/paper/{tables,figures,stats}
 uv run --locked pytest -q

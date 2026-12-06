@@ -1579,3 +1579,47 @@ class TestGraduation:
         assert set(e["spec"]) == {"common_window", "main"} and (e["se"] > 0).all()
         assert "gradrate" not in pd.read_parquet(DERIVED / "state_outcomes.parquet").columns
 
+
+
+# ---- Paper (paper/paper.qmd, step 19) ------------------------------------------------------
+PAPER_SRC = ROOT / "paper" / "paper.qmd"
+
+
+def test_paper_inputs_exist():
+    """Every \\stat, \\tbl and \\fig in the paper source names a file the analysis writes."""
+    needs(OUTPUT / "paper" / "stats" / "n-states-fafsa.txt", "19_paper_stats.py")
+    src = PAPER_SRC.read_text()
+    wanted = [OUTPUT / "paper" / "stats" / f"{n}.txt" for n in re.findall(r"\\stat\{([^}]+)\}", src)]
+    wanted += [OUTPUT / "paper" / "tables" / f"{n}.tex"
+               for n in re.findall(r"\\(?:wide)?tbl(?:\[[^\]]*\])?\{([^}]+)\}", src) if n != "#2"]
+    wanted += [OUTPUT / "paper" / "figures" / f"{n}.pdf" for n in re.findall(r"\\fig(?:\[[^\]]*\])?\{([^}]+)\}", src)
+               if n != "#2"]
+    missing = [str(p.relative_to(ROOT)) for p in wanted if not p.exists()]
+    assert len(wanted) > 50 and not missing, missing
+
+
+def test_paper_stats_match_tables():
+    """The quoted numbers agree with the result CSVs they come from."""
+    needs(OUTPUT / "paper" / "stats" / "n-states-fafsa.txt", "19_paper_stats.py")
+    stat = lambda n: (OUTPUT / "paper" / "stats" / f"{n}.txt").read_text()
+    fs = pd.read_csv(OUTPUT / "tables" / "first_stage_by_state.csv").query("spec == 'main'").set_index("state")
+    rf = pd.read_csv(OUTPUT / "tables" / "reduced_form_by_state.csv").query("spec == 'main'")
+    assert stat("n-states-fafsa-num") == str(len(fs)) and stat("n-states-college-num") == str(len(rf))
+    assert stat("la-fafsa-beta") == f"{fs.loc['LA', 'beta']:.3f}"
+    assert float(stat("la-fafsa-beta-pp")) == pytest.approx(100 * float(stat("la-fafsa-beta")))
+    h = pd.read_csv(OUTPUT / "tables" / "pooling_hyper.csv").query(
+        "input_spec == 'common_window' and prior == 'main' and model == 'covariate'").set_index(["outcome", "parameter"])
+    assert float(stat("mu-fafsa-cov-pp")) == pytest.approx(100 * round(h.loc[("fafsa_completion", "mu"), "mean"], 3))
+    assert stat("sigma-college-cov") == f"{h.loc[('college_enrollment', 'sigma_beta'), 'mean']:.3f}"
+    traits = pd.read_csv(OUTPUT / "tables" / "policy_traits.csv")
+    assert stat("n-staff-waive-num") == str(int(traits["staff_waiver"].eq(1).sum()))
+
+
+def test_reference_class_is_e_minus_1():
+    """In every estimated state the reference class is the class before the first covered class, the e = -1
+    that the event study (step 11) omits."""
+    from config import EXCLUDE_STATES
+    needs(DERIVED / "analysis_panel.parquet", "05_build_analysis_panel.py")
+    n_bad = query(f"SELECT count(*) FROM p WHERE state NOT IN ({sql_list(EXCLUDE_STATES)}) "
+                  "AND reference_class - first_covered_class != -1", p=DERIVED / "analysis_panel.parquet")
+    assert n_bad == 0

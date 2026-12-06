@@ -1,79 +1,255 @@
 ---
-title: "Prices, Promotions, and Quantities in a Synthetic Retail Panel"
+title: "The Effect of a Statewide FAFSA Completion Requirement on FAFSA Completion and College Enrollment and How Design Differences Play a Role"
 author: "Kathy Hu"
-abstract: |
-  This paper examines how posted prices relate to quantities sold in a
-  synthetic retail panel. We summarize prices and sales by product and fit
-  a pooled regression of quantity on price. Higher posted prices are
-  associated with fewer units sold.
-format: pdf
-classoption: abstract=true
+format:
+  pdf:
+    keep-tex: false
 geometry: margin=1in
 number-sections: true
 bibliography: references.bib
+nocite: |
+  @*
 include-in-header:
   text: |
-    \usepackage{graphicx,booktabs,amsmath}
-    \makeatletter\def\input@path{{../output/}}\makeatother
-    \graphicspath{{../output/}}
+    \usepackage{graphicx,booktabs,amsmath,amssymb,adjustbox,pdflscape}
+    \makeatletter\def\input@path{{../output/paper/tables/}{../output/paper/stats/}}\makeatother
+    \graphicspath{{../output/paper/figures/}}
     \newcommand{\stat}[1]{\input{#1.txt}\unskip}
     \newcommand{\resultnote}[1]{%
       \if\relax\detokenize{#1}\relax\else
-        \par\smallskip\begin{minipage}{0.8\textwidth}\small\raggedright
+        \par\smallskip\begin{minipage}{0.95\textwidth}\small\raggedright
         \textit{Notes.} #1\end{minipage}\fi}
     \newcommand{\fig}[3][]{\begin{figure}[htbp]\centering
-      \caption{#3}\label{fig:#2}\includegraphics[width=0.8\textwidth]{#2.pdf}
+      \caption{#3}\label{fig:#2}\includegraphics[width=\textwidth]{#2.pdf}
       \resultnote{#1}\end{figure}}
-    \newcommand{\tbl}[3][]{\begin{table}[htbp]\centering
-      \caption{#3}\label{tbl:#2}\input{#2.tex}
+    \newcommand{\tbl}[3][]{\begin{table}[htbp]\centering\small
+      \caption{#3}\label{tbl:#2}\begin{adjustbox}{max totalsize={\linewidth}{0.8\textheight}}\input{#2.tex}\end{adjustbox}
       \resultnote{#1}\end{table}}
+    \newcommand{\widetbl}[3][]{\begin{landscape}\tbl[#1]{#2}{#3}\end{landscape}}
 ---
 
-# Introduction
+# Introduction {.unnumbered}
 
-@stigler1961economics explains why shoppers may face different prices for
-the same good. Retailers may also vary prices over time through sales
-[@varian1980model]. This paper examines how posted prices relate to quantities
-sold in a synthetic retail panel. @sec-data describes the sample, and
-@sec-price-model introduces the regression.
+The FAFSA (Free Application for Federal Student Aid) costs nothing to submit and pays off by unlocking federal and state college financial aid, yet many high school seniors fail to complete it. In fact, the high school Class of 2023 left more than \$4 billion in Pell Grants unclaimed [@woodhouse_ncan_2024]. To address this issue, researchers tried using pure informational nudges via email outreach, which failed to increase FAFSA filing or college enrollment [@bergman_is_2019]. Others tried using personalized and timely nudge reminders, such as text messages, which had mixed effects [@avery_digital_2021; @bird_nudging_2021].
 
-# Data {#sec-data}
+However, the FAFSA landscape changed during the 2017-2018 academic year when Louisiana implemented a statewide FAFSA graduation requirement that mandated all public high school seniors complete the FAFSA in order to graduate and receive a diploma. Compared to informational or reminder nudges, this FAFSA requirement was a) statewide because it applied to all public high school seniors and b) mandatory, with the exception of opt-out forms and alternative state-aid application options. \stat{n-later-states-cap} states have since followed with their own versions of the FAFSA completion requirement. Given states use different FAFSA requirement designs, it is important to understand how these differences influence a FAFSA requirement’s impact on student outcomes.
 
-## Retail panel {#sec-retail-panel}
+This paper examines how a FAFSA completion requirement affects FAFSA completion and college-going rates. I compile FAFSA completion, college enrollment, and school characteristic data from national and individual state data sources. I study two main outcomes, the FAFSA completion rate in \stat{n-states-fafsa} states and the college-going rate in \stat{n-states-college} states, at the high school level. In both the individual and aggregate analyses, for high-dose schools compared to low-dose schools, I find that the FAFSA requirement increased FAFSA completion and college-going rates.
 
-The panel has \stat{n-observations} observations, with an average posted
-price of \$\stat{mean-price}. Each observation is a product at one store in one week.
+I first collect FAFSA completion data from the Office of Federal Student Aid (FSA), college enrollment data from individual state data sources, and school characteristics from the National Center for Education Statistics (NCES). I then implement dosage-style differences-in-differences (DiD) to analyze the impact of the FAFSA completion requirement on FAFSA completion rates and college-going rates. Because the FAFSA completion requirement is statewide, this empirical strategy studies the difference in outcomes between high-dose and low-dose high schools. I find that FAFSA completion rates increased more for high-dose schools with a 0% FAFSA completion rate than low-dose schools with a 100% FAFSA completion rate in all \stat{n-states-fafsa} states. Similarly, I find that college-going rates increased more for high-dose schools than low-dose schools in almost all \stat{n-states-college} states. Additionally, states with completion requirements, rather than graduation requirements, seemed to have smaller effects.
 
-## Summary statistics
+After obtaining the individual state estimates, I aggregate them using a Bayesian hierarchical model to get the average effect across the states. I also distinguish true state effects from estimation uncertainty. I find that the average effect for both FAFSA completion and college-going rates is positive, and true variation exists between the states. I also predict the effect for one new state and for Connecticut and Pennsylvania that only recently implemented the FAFSA completion requirement. Furthermore, I conduct heterogeneity tests with school-level characteristics and state-level design policy differences. I find that on average, the requirement increased both FAFSA completion and college enrollment with a larger effect on FAFSA completion in low-income schools and smaller schools. However, I found no detectable differences based on school characteristics for college-going or state-level design differences.
 
-Table \ref{tbl:results-by-product} summarizes the panel by product.
-Appendix \ref{sec-promotion} reports how many observations had a promotion.
+Other literature has analyzed the effect of the FAFSA completion requirement in individual states, and a few studies have conducted cross-state analyses. @deneault_college_2023 applies a dosage-style DiD method to analyze the impact of Louisiana’s FAFSA graduation requirement in 2017-2018 on FAFSA completion and college-going rates in Louisiana public schools. @kim_early_2025 compares the impacts of Texas’ FAFSA graduation requirement between public schools and private schools using in-state Texas college enrollment data. @qin_universal_2026 and @khan_evaluating_2026 conduct a four-state and seven-state analysis, respectively, and both rely on across-state variation in policy timing rather than within-state variation. My main contributions include compiling student outcome and school characteristic data for \stat{n-states-fafsa} total states, including the most recent, at the high school level. I also apply Deneault’s dosage-style design using within-state variation in high school exposure to the requirement. Furthermore, I aggregate the individual state estimates using a Bayesian hierarchical model to obtain an average state effect and systematically test for heterogeneity from requirement design differences. I encourage policymakers to consider how implementing a graduation requirement, which may be stricter, could have larger effects on student outcomes, particularly for low-income or smaller schools, pushing for higher, affordable college enrollment.
 
-\tbl[The table averages across store-week observations within each product. Prices are in dollars, quantities are in units sold, and the promotion rate is the share of observations with a promotion.]{results-by-product}{Summary Statistics by Product}
+The following paper consists of five sections. Section \ref{sec-background} provides background on the FAFSA and the state-specific FAFSA completion requirements. Section \ref{sec-data} outlines the national and state data collected. Section \ref{sec-within} explains the empirical strategy for obtaining individual state estimates and examines the results. Section \ref{sec-pooling} explains the empirical strategy for aggregating the individual state estimates and examines the results. Section \ref{sec-discussion} concludes by relating the results to the different FAFSA requirement implementation designs and policy implications.
 
-# Methods
+# Background on FAFSA and Statewide FAFSA Completion Requirements {#sec-background}
 
-## Price and quantity regression {#sec-price-model}
+The FAFSA (Free Application for Federal Student Aid) helps students access financial aid when applying to college, and \stat{n-mandate-states} states have implemented FAFSA completion requirements with varying implementation design. States started implementing these requirements, which mandate all public high school students complete the FAFSA, because high school seniors were missing possible federal and state aid.
 
-We fit the following ordinary least squares regression using the observations
-in @sec-retail-panel.
+## FAFSA’s Importance in Accessing Financial Aid {#sec-importance}
+
+The Office of Federal Student Aid (FSA) oversees the FAFSA, using students’ personal financial data to calculate their eligibility for college financial aid. This eligibility includes around \$120.8 billion in federal scholarships, grants, work-study opportunities, and student loans each year. State financial aid programs and scholarships also generally require the FAFSA, allowing students to access both federal and state financial aid resources. However, despite these financial benefits, only 59.1% of the Class of 2026 completed the FAFSA, an increase from 53.9% completion the previous year. Furthermore, for the students who do not complete the FAFSA, financial aid could be a major barrier to college enrollment, which may prevent them from applying to college.
+
+## Statewide FAFSA Completion Requirements {#sec-requirements}
+
+To increase student access to financial aid, \stat{n-mandate-states} states implemented variations of a statewide FAFSA completion requirement that mandates all public high school students complete the FAFSA. Louisiana imposed the first FAFSA requirement in the 2017-2018 academic year as a push for high school seniors to qualify for financial aid. As shown in Table \ref{tbl:policy-design}, \stat{n-later-states} states followed with their own version of the requirement. Most of these states allow students to opt-out from the requirement via a form signed by the student or their parents. Thus, states generally aimed to encourage but not force students to complete the FAFSA.
+
+FAFSA requirement designs differ in four main areas which may affect requirement effectiveness: 1) requirement type, 2) an alternative aid application option, 3) required school district assistance, and 4) the ability for school staff to waive the requirement for students. First, there are FAFSA completion versus FAFSA graduation requirements. FAFSA completion requirements mandate all public high school seniors just complete the FAFSA, whereas FAFSA graduation requirements mandate all seniors complete the FAFSA in order to graduate and receive a diploma, which could be more effective with the diploma as leverage. \stat{n-graduation-req-cap} out of the \stat{n-requirement-states} states with any FAFSA requirement have graduation requirements. Second, \stat{n-alt-app} states allow seniors to submit an application for state-specific aid in place of the FAFSA, which may weaken the requirement if students choose the alternative option. Third, \stat{n-lea-assist} statewide FAFSA requirements also explicitly require local education agencies (LEAs), which are often local school districts, to assist students in completing the FAFSA. This direct support may help more students complete the FAFSA, particularly for those who need the assistance, and increase the requirement’s impact. Fourth, \stat{n-staff-waive} states also allow educators, school counselors, or superintendents to fill out the opt-out form or a waiver for the student, clearing the requirement. Allowing school staff to be lenient with the FAFSA requirement may decrease its effect, especially for marginal students who may need the requirement push to complete the FAFSA.
+
+\tbl[* = requirement was repealed, 1 = Maryland has no FAFSA completion requirement but the law requires county school boards to support students in completing the FAFSA or alternative state-aid applications through outreach plans, 2 = Colorado implements grant programs that provide funds to local education agencies (LEAs) which enforce the graduation requirement for the \stat{co-grantee-schools} high schools and \stat{co-grantee-districts} school districts they oversee. All states with a FAFSA requirement have an opt-out policy.]{policy-design}{Statewide FAFSA Completion Requirement Designs}
+
+# Data: FAFSA Completion, College Enrollment, and School Characteristics {#sec-data}
+
+Publicly available FAFSA completion counts, college enrollment, and school characteristics exist at the high school level for all \stat{n-mandate-states} impacted states. This study uses FAFSA completion data from the Office of Federal Student Aid (FSA) from the \stat{fsa-first-cycle} to \stat{fsa-last-cycle} application cycles for \stat{n-states-fafsa} states. This paper also collects college enrollment data from individual state sources to get the college-going rate for \stat{n-states-college} states. National data sources, mainly from the National Center for Education Statistics (NCES), offer geographic, demographic, and education data as school characteristics.
+
+## Federal Student Aid (FSA) Data on FAFSA Completion {#sec-fsa}
+
+The Office of Federal Student Aid (FSA) publishes FAFSA submissions and completions by high school for all US states, and I collect FAFSA data for \stat{n-states-fafsa} states. This study uses data from the \stat{fsa-first-cycle} FAFSA application cycle to the \stat{fsa-last-cycle} cycle. Each cycle corresponds with the graduating class of the first cycle year (e.g. Class of 2014 for the 2014-2015 cycle), and all years in the paper will refer to the graduating class year. The data covers FAFSA forms for first-time filing applicants no older than 19 years old who received a high school diploma by the start of the FAFSA cycle they apply for. However, FSA does not include data on high schools with fewer than 5 applications, so this study may not be representative for schools with low FAFSA application counts. Table \ref{tbl:state-selection} lists the \stat{n-states-fafsa} states in my FAFSA completion sample; I exclude \stat{n-excluded-fafsa} due to requirement design differences and data availability issues.
+
+I use the FAFSA completion counts through June of the first FAFSA cycle year in the FAFSA completion rate outcome. Though FSA records FAFSA completions for the first 15 months of the FAFSA application cycle (October-December of the following year), I used the counts through June because it is right before the start of the FAFSA cycle when the financial aid applies. I then define the FAFSA completion rate for each high school as $\frac{\text{FAFSA completions through June}_{st}}{\text{Grade 12 enrollment}_{st}}$.
+
+\tbl[For both FAFSA completion and college-going, Maryland and Colorado are excluded due to their unique implementation designs as described in Table \ref{tbl:policy-design}. I also exclude Connecticut and Pennsylvania for both outcomes because no FAFSA completion data exists for their first impacted high school senior class (Class of 2027). For college-going only, I exclude Oklahoma and New York because no college enrollment data exists for their first impacted high school senior class (Class of 2025). This leaves \stat{n-states-fafsa} states for FAFSA completion and \stat{n-states-college} for college-going.]{state-selection}{State Selection Based on Requirement Design and Data Availability}
+
+## Individual State Data on College Enrollment and Graduation {#sec-state-data}
+
+Each state’s Department of Education or related organization tracks college enrollment and graduation by high school, which I use for the college-going rate and alternative specifications. Using each state’s college enrollment data, I standardize the college-going rate outcome by calculating $\frac{\text{Enrolled in college}_{st}}{\text{High school graduates}_{st}}$. I get available college-going rates for \stat{n-states-college} states as described in Table \ref{tbl:state-selection}. However, Alabama, Oklahoma, and Texas only offer in-state college enrollment reports, so their college-going rates are not representative of all possible college enrollment in- and out-of-state. Additionally, each state defines the number of high school graduates differently (e.g. 4th-year vs. 5th-year graduates), which does not affect individual state estimates but introduces noise in the aggregation of state estimates. For graduation, I collect the number of high school graduates by high school in each state to use in robustness checks. I also collect the adjusted cohort graduation rate (ACGR), which measures the percentage of public high school students who graduate with a diploma in an adjusted graduating cohort that counts for transfer students in and out of the cohort. This is a federally standardized measure, so ACGR can be compared between states.
+
+## National Data on School Characteristics {#sec-national-data}
+
+The NCES’s Common Core of Data (CCD) contains data on school characteristics for all public secondary schools in the US, which I use as controls, as screens, and in heterogeneity analyses. I collect school type, lowest and highest grade level offered, number of grades offered, open/closed status, total high school enrollment, enrollment by grade 9-12, enrollment by race/ethnicity, free-lunch or reduced-price-lunch (FRL) counts, and full-time-equivalent teacher counts from the CCD. However, FRL data for Illinois is missing for the 2020-2021 academic year, so I substitute the low-income student enrollment measure from an Illinois state data source, which accurately maps to FRL.
+
+I also obtain national geographic, demographic, and education data from additional NCES data sources for heterogeneity analyses and data screening. I use NCES’ Education Demographic and Geographic Estimates (EDGE) data to analyze the rural vs. urban high school split and get the income-to-poverty ratio of high schools’ neighborhoods. NCES also runs the Integrated Postsecondary Education Data System (IPEDS), where I get the distance from high schools to the nearest public 2-year and 4-year college. Furthermore, I rely on data from NCES’ Private School Universe Survey (PSS), which is the private school-version of the CCD, to screen out private schools.
+
+## Sample Selection {#sec-sample}
+
+I define the analysis sample to account for data availability and traditional school characteristics. I first remove schools that do not appear in the CCD and thus would not have the relevant data needed for the outcomes, weights, or controls. Next, I drop schools with a CCD school type of special education or alternative school because of their nontraditional educational purposes and differing college paths. I keep schools with a CCD type of regular or career/technical. I do not include schools that are tagged as exclusively, primarily, or full virtual because online schools have unreliable enrollment counts. Certain schools mainly enrolled adult-aged seniors, so I dropped schools with a share of grade 12 enrollment above \stat{senior-share-max}%. I also removed schools with a student-per-teacher ratio below \stat{student-teacher-min} or above \stat{student-teacher-max} to ensure the data was representative. Finally, high schools must have complete outcome (FAFSA completion, college-going rate) and control data.
+
+# Methodology and Results: Dosage-Style Differences-in-Differences Within States {#sec-within}
+
+This study applies the dosage-style DiD approach from @deneault_college_2023 to obtain individual state estimates for FAFSA completion rates in \stat{n-states-fafsa} states and college-going rates in \stat{n-states-college} states. The dosage-style design compares high-dose schools with low FAFSA completion rates that would be heavily impacted by the requirement treatment to low-dose schools with high FAFSA completion rates that would be less impacted. This paper finds that implementing a FAFSA completion requirement increases FAFSA completion in all \stat{n-states-fafsa} states and increases college-going rates in almost all \stat{n-states-college} states.
+
+## Estimating Equation: Continuous Exposure Differences-in-Differences {#sec-equation}
+
+This study directly applies the baseline dosage-style DiD method from @deneault_college_2023 to \stat{n-states-fafsa} total states to obtain individual state estimates with more recent data. Because the FAFSA completion requirement affects all high schools in each state, there is no control group I can use in a traditional binary DiD. So, following @deneault_college_2023, I define a dosage for each high school based on their pre-requirement FAFSA completion rates, which represents how much a high school is “treated.” Schools with high pre-requirement FAFSA completion rates would receive a low dosage of the treatment, while schools with low pre-requirement rates would receive a high dosage of the treatment. I apply this dosage-style DiD equation to get an individual treatment effect for each state:
 
 $$
-q_i = \alpha + \beta p_i + \varepsilon_i
-$$ {#eq-price-quantity}
+Y_{st} = \alpha_s + \gamma_t + \beta \left(\text{Dose}_s \times \text{Post}_t\right) + X_{st}'\theta + \varepsilon_{st}
+$$ {#eq-did}
 
-Here $q_i$ is units sold and $p_i$ is the posted price in dollars for observation $i$.
+The coefficient of interest is $\beta$, which states how much more the FAFSA completion requirement increased the outcome for high-dose schools with 0% pre-requirement FAFSA completion to low-dose schools with 100% pre-requirement FAFSA completion. In the equation, $s$ indexes high school and $t$ indexes year, $\alpha_s$ are the school-level fixed effects, and $\gamma_t$ are the year fixed effects. $\text{Dose}_s$ is defined as $1 - \frac{1}{2}\left(\text{FCR}_{s,t^*-2} + \text{FCR}_{s,t^*-3}\right)$ for each school and averages the FAFSA completion rate for the classes two and three years before the first treated FAFSA requirement year. For classes in 2020, 2021, or 2024 with irregular FAFSA completion trends, I use a clean dose in the Appendix. $\text{Post}_t$ is an indicator for year $t$ if it is after the first implementation year. $X_{st}$ are the controls, including race/ethnicity shares, high school enrollment, and high school enrollment$^2$. Like Deneault, I add FRL student share as a control in the Appendix. $\varepsilon_{st}$ is the residual. This study clusters standard errors at the school level and uses weights by class size, defined as $w_s = \text{mean}_{t < t^*}\left(\frac{\text{Total enrollment}_{st}}{\text{Grades offered}_{st}}\right)$. I run this regression on several different outcomes $Y_{st}$. One outcome is FAFSA completion rate, which I define as $\frac{\text{FAFSA completions through June}_{st}}{\text{Grade 12 enrollment}_{st}}$. The second main outcome is college-going rate, which I define as $\frac{\text{Enrolled in college}_{st}}{\text{High school graduates}_{st}}$. I run robustness checks using the number of high school graduates as the denominator for both outcomes. I also use the adjusted cohort graduation rate (ACGR) as an additional outcome. Results are in the Appendix.
 
-# Results
+Compared to Deneault, my specification differs in the outcome definitions and control selection. When defining the college-going rate, I do not use the ninth-grade cohort count for the graduating class from three years earlier. This design choice reflected her worry that the FAFSA completion requirement will affect graduation rates and subsequently the number of high school graduates. I do not believe this will be a major issue and also find no aggregated average effect on graduation rate in the Appendix. Instead, for both FAFSA completion and college-going, I use grade 12 enrollment from the CCD. I also do not include ACT or SAT scores as a control, like Deneault did with the ACT in Louisiana. Many states have their own separate mandatory standardized testing policies which might affect the use of ACT or SAT as a control. In the Appendix, I replicate Deneault’s results.
 
-## Estimated price slope
+## Identifying Assumptions: Counterfactual Standard and Strong Parallel Trends {#sec-assumptions}
 
-Figure \ref{fig:price-quantity} plots the data and fitted line from @eq-price-quantity.
+The dosage-style DiD methodology requires both a standard parallel trends assumption and a strong parallel trends assumption due to the continuous dosage treatment as described in @{callaway_difference--differences_2026}. Both equations are in the Appendix.
 
-\fig[Each dot is one product at one store in one week. The black line is the ordinary least squares fit across all products and includes weeks with and without promotions.]{price-quantity}{Posted Prices and Quantities Sold}
+### A. Standard Parallel Trends Assumption {.unnumbered}
 
-A one-dollar increase in posted price is associated with a change of
-\stat{price-quantity-slope} units sold.
+The standard parallel trends assumption, which most DiDs use, states that without the FAFSA requirement, high-dose schools and low-dose schools would have had the same trend in outcomes year by year. This assumption allows me to conclude that, for instance, the FAFSA requirement increased FAFSA completion more in high-dose schools than in low-dose schools. I use these interpretations for my results. However, the standard parallel trends assumption might break if other factors made the FAFSA completion rate or college-going rate trend differently for high-dose versus low-dose schools, such as additional informal support programs. For instance, there could be a state initiative, outside of the FAFSA requirement, to supply FAFSA advisers to low-income schools. These schools, which are typically high-dose, could benefit from the additional support, resulting in their FAFSA completion rising faster than low-dose schools. This violation in standard parallel trends would then overstate the DiD estimates because part of the results should be attributed to the informal state initiative in addition to the FAFSA requirement.
+
+### B. Event Study: Testing Standard Parallel Trends Assumption {.unnumbered}
+
+I can only test the standard parallel trends assumption using event studies to reveal effects for each year relative to the adoption year. I implement a dosage-style DiD event study, similar to equation (\ref{eq-did}):
+
+$$
+Y_{st} = \alpha_s + \gamma_t + \sum_{e \neq -1} \beta_e \left(\text{Dose}_s \times \mathbf{1}[t - t^* = e]\right) + X_{st}'\theta + \varepsilon_{st}
+$$ {#eq-event}
+
+The coefficient of interest is $\beta_e$, which represents the difference in outcome between high-dose and low-dose schools as in Equation (\ref{eq-did}) but now for each individual event year compared to the reference year $e = -1$. If standard parallel assumptions hold, there should be flat trends for the pre-requirement years with a $\beta_e$ statistically close to 0. The reference class $e = -1$ is excluded from analysis, so it is not included in the summation. The unit is still high school $\times$ year, and all variables and controls are the same as Equation (\ref{eq-did}), except $t^*$ is the first treated year. $\mathbf{1}[t - t^* = e]$ is an indicator for year $t$ being $e$ years from the first treated year and only turns on for data in that one specific event year. I still cluster standard errors at the school level and use weights to account for different school sizes.
+
+My event studies showed downward trends for nearly all states with the FAFSA completion outcome and some flat, some downward trends with the college-going outcome. To interpret the event studies in Figures \ref{fig:event_study_fcr_main} and \ref{fig:event_study_enroll_main}, a positive coefficient, or positive y-value, means that outcomes in high-dose schools were catching up to low-dose schools. So, the gap in outcomes between high-dose and low-dose schools was narrower than the gap in the reference year. A coefficient of 0 means that the gap was the same as the reference year, and a negative coefficient means that the gap in outcomes was wider than the reference year. All states, except Louisiana which has no data before 2015, have positive coefficients before the dose years, so the gap between high-dose and low-dose schools was narrower than the gap in the reference year.
+
+The dip in coefficients during the dosage years signal mean reversion, indicating that $\beta$ in Equation (\ref{eq-did}) is an overestimate in most states. There is a dip in the pre-trends for the dosage years by construction: schools that are classified as “high-dose” tended to have lower outcomes compared to their usual levels. However, the coefficient begins to increase before the reference year due to mean reversion. Schools may be tagged “high-dose” due to temporary shocks in the dose years which lowered their FAFSA completion. However, these schools may have recovered and increased their FAFSA completion to their normal completion level even without the FAFSA requirement. Yet, they are still included in the regression, so the average pre-requirement effect will be lower. Thus, if I extrapolated the pretrends, which I cannot verify, the difference between the post-requirement and pre-requirement will be greater than the actual effect, biasing $\beta$ upwards.
+
+\fig{event_study_fcr_main}{Event Study: FAFSA Completion Rate by Dosage on High Schools by State}
+
+\fig{event_study_enroll_main}{Event Study: College-Going Rate by Dosage on High Schools by State}
+
+### C. Strong Parallel Trends Assumption {.unnumbered}
+
+The strong parallel trends assumption, which traditional binary DiDs do not typically use, states that if any school received a dose (for all possible dose values), it would have the same change in outcome, on average, as schools with the actual dose. For instance, if a school with an actual lower dose of 0.2 instead had a higher dose of 0.8, its outcome would have increased the same as a school with an actual 0.8 dose. Thus, this stronger assumption assumes there is no difference in how schools with different doses respond to the requirement. So, high-dose schools cannot be, on average, more or less responsive to a dose of the treatment than low-dose schools. This assumption allows me to treat $\beta$ from Equation (\ref{eq-did}) as causal. I could state that FAFSA completion in high-dose schools with 0% pre-requirement FAFSA completion increased by $\beta$ more than in low-dose schools with 100% completion.
+
+However, the strong parallel trends assumption can easily be violated, so my interpretation of the value for $\beta$ is only descriptive. A potential violation could include a low-dose school with many strong college counselors and a high-dose school with only one counselor. Strong parallel trends assume if they received the same dose, they would have the same change in outcome. However, the low-dose school could have a larger increase in FAFSA completion because they have more resources, while the high-dose school has a smaller effect because some students opt-out or the school waives their requirement. Then, the same dose has a different effect due to systemic differences between the schools. Thus, I can only interpret the “causal” effect of $\beta$ with caution and descriptively.
+
+## Main Results: Increased FAFSA Completion In All States {#sec-results-fafsa}
+
+Implementing a FAFSA completion requirement increased FAFSA completion rates more for high-dose schools than low-dose schools in each of the \stat{n-states-fafsa} states. As shown in Table \ref{tbl:fafsa-completion-by-state}, all individual state estimates are positive and statistically significant, indicating an increase in FAFSA completion rates for high-dose schools compared to low-dose schools. For instance, for Louisiana, $\beta$ = \stat{la-fafsa-beta}, meaning a high-dose school had a \stat{la-fafsa-beta-pp} percentage point higher FAFSA completion rate compared to a low-dose school. This follows the logic that requiring all public high school seniors to complete the FAFSA increases FAFSA completion. Another way to think about the effect is to multiply $\beta$ by the mean dose to get the effect for an average-dose school compared to a low-dose school. Continuing with Louisiana, a school with the average dose of \stat{la-mean-dose} gained \stat{la-fafsa-beta} $\times$ \stat{la-mean-dose} = \stat{la-fafsa-avg-dose}, or \stat{la-fafsa-avg-dose-pp} percentage points, in FAFSA completion rate than a low-dose school. However, my “causal” interpretation is only descriptive because as described in Section \ref{sec-assumptions}, the strong parallel trends assumption does not hold.
+
+Design differences may explain the range of effects on FAFSA completion rate. California and New York, which both have FAFSA completion requirements, have smaller estimates. Meanwhile, estimates for Louisiana, Indiana, New Hampshire, and Oklahoma are larger in scale. Louisiana may have the highest estimate because it is the only state that implemented a FAFSA requirement before COVID. However, though all four states have graduation requirements that fall on high school seniors, they vary in other design choices, including whether LEAs are required to assist FAFSA completion or whether school staff can waive the requirement. Thus, I systematically test for these design differences between states using the Bayesian hierarchical model in Section \ref{sec-average}.
+
+However, these results should be interpreted with caution as overestimates because both the standard and strong parallel trends assumptions from Section \ref{sec-assumptions} may be violated in my sample. From Section \ref{sec-assumptions}’s event studies, in the pre-requirement years for most states, high-dose schools seem to already have rising FAFSA completion rates than low-dose schools. Extrapolating these pretrends, I predict the estimates are biased upwards in most states.
+
+\tbl[The Main column contains the beta coefficient of interest, $\beta$, from Equation (\ref{eq-did}) for each state with FAFSA completion rate as the outcome, $Y_{st}$, which is defined as FAFSA completion counts / the CCD’s grade 12 enrollment. I use school and time fixed effects. Controls are race shares, enrollment, and enrollment squared. I weight each school’s estimate by the class size, and standard errors are clustered by school. The Pre-requirement completion rate is the average FAFSA completion rate for the classes two and three years before the first implementation year. The Mean dose is calculated as 1 -- Pre-requirement completion. The data window for all \stat{n-states-fafsa} states is data four years before the first implementation year to one year after the first implementation year based on data availability. When data is not available for a year, the closest window is created. The sample consists of all public high schools with available FAFSA data, college enrollment data, CCD school characteristic data, and an NCES ID for the window from pre-requirement years to post-requirement years, and schools are further screened by school type. * p$<$0.10, ** p$<$0.05, *** p$<$0.01.]{fafsa-completion-by-state}{Estimated Effect of FAFSA Requirement on FAFSA Completion Rate by State}
+
+## Main Results: Increased College-Going In Most States {#sec-results-college}
+
+The FAFSA completion requirement increased college-going rates more for high-dose schools than low-dose schools in all \stat{n-states-college} states, except for undetected effects in Illinois and New Jersey, as shown in Table \ref{tbl:college-going-by-state}. This beta coefficient can also be interpreted as the gap in college-going rates between high-dose and low-dose schools. For instance, for Louisiana, $\beta$ = \stat{la-college-beta} means a high-dose school had a \stat{la-college-beta-pp} percentage point increase in college-going rate than a low-dose school. Across the \stat{n-states-college} states, the FAFSA requirement was most effective in increasing the college-going rate for Louisiana, Texas, and New Hampshire. On the other hand, Illinois and New Jersey had a statistically insignificant negative and zero point estimate, respectively. These results may relate to Section \ref{sec-results-fafsa}’s FAFSA completion results: Louisiana, Texas, and New Hampshire all also have relatively large estimates. This could be because higher FAFSA completion raises college enrollment by informing more students about their financial aid eligibility, which could make colleges look more affordable. While completing the FAFSA, students could also learn more about college and the admissions process; they may even start to consider applying, and later on enrolling, to college.
+
+However, no major requirement design difference exists between states with larger or smaller coefficients; these results should also be interpreted with caution due to both violated parallel trends. Although I find no clear design difference, all three states with the largest estimates have graduation requirements. Again, to address this, I systematically test for these design differences in Section \ref{sec-average}. Furthermore, all estimates should be interpreted with caution, with most overestimating the actual effect. Based on the event studies, high-dose schools seem to already close the college-going rate gap with low-dose schools even in the absence of the FAFSA requirement, biasing $\beta$ upwards.
+
+\tbl[The Main column contains the beta coefficient of interest, $\beta$, from Equation (\ref{eq-did}) for each state with the college-going rate as the outcome, $Y_{st}$, which is defined as the number enrolled in college / the CCD’s grade 12 enrollment. I use the same school and time fixed effects, controls, weights, and standard errors as in Table \ref{tbl:fafsa-completion-by-state}. The Pre-requirement enrollment is the average college-going rate before the requirement. The sample is the same as in Table \ref{tbl:fafsa-completion-by-state}, but the number of schools decreases for some states because they have no college enrollment data. * p$<$0.10, ** p$<$0.05, *** p$<$0.01]{college-going-by-state}{Estimated Effect of FAFSA Requirement on College-Going Rate by State}
+
+# Methodology and Results: Bayesian Hierarchical Method Across States {#sec-pooling}
+
+A Bayesian hierarchical method outputs an average overall effect and true state variation using the individual estimates from Section \ref{sec-within}. I find positive average effects that indicate an increase in both FAFSA completion and college-going rates. The model also outputs partially pooled state effects, showing how much of the original state effect was from noise. Finally, I use the average effect to predict the effect of a FAFSA requirement for a new state, Connecticut, and Pennsylvania.
+
+## Bayesian Hierarchical Model {#sec-model}
+
+I aggregate \stat{n-states-fafsa} states’ individual estimates on FAFSA completion and \stat{n-states-college} states’ individual estimates on college-going rates using the Bayesian hierarchical model from @meager_understanding_2019 to get an average overall effect.
+
+### A. Rubin (1981) Hierarchical Model {.unnumbered}
+
+To fit the hierarchical model, I take the individual estimate $\hat{\beta}_k$ and $\widehat{se}_k$ for each state $k$ and for both outcomes. I redefine the window to be from three years before the first implementation year (e = –3) to the implementation year (e = 0) so all states have available data; thus, no differences between state effects is due to missing data. In reality, these state estimates are noisy and not reflective of the true effect due to either a) estimation uncertainty or b) true variation between the different settings, represented by the variance $\sigma_\beta^2$. Estimation uncertainty could arise from the new cohort of students with each class or from school shocks, such as high school counselor changes or local school policies. Aggregating estimates requires isolating the true variation across settings, or $\sigma_\beta^2$ from the estimation uncertainty, which fitting hierarchical models accomplish. I follow @meager_understanding_2019’s application of Rubin’s [-@rubin_estimation_1981] hierarchical model:
+
+$$
+\hat{\beta}_k \mid \beta_k \sim N\left(\beta_k, \widehat{se}_k^{\,2}\right), \quad k = 1, \ldots, K
+$$ {#eq-sample}
+
+$$
+\beta_k \mid \mu, \sigma_\beta \sim N\left(\mu, \sigma_\beta^2\right)
+$$ {#eq-population}
+
+Equation (\ref{eq-sample}) is at the sample level, where the individual state estimate $\hat{\beta}_k$ is a noisy representation of the true state effect $\beta_k$ with school-clustered standard error $\widehat{se}_k$. Equation (\ref{eq-population}) is at the population level, where the true state effect $\beta_k$ comes from the Normal distribution with $\mu$, the true average effect across states, and $\sigma_\beta^2$, true state variation ($\sigma_\beta$ is the standard deviation, or SD, of true state effects $\beta_k$).
+
+I also add a vector of state-level covariates, $Z_k$, to Rubin’s hierarchical model in Equation (\ref{eq-population}) to account for differences in FAFSA requirement design between states:
+
+$$
+\beta_k \mid \mu, \delta, \sigma_\beta \sim N\left(\mu + (Z_k - \bar{Z})'\delta, \sigma_\beta^2\right)
+$$ {#eq-covariate}
+
+The vector $Z_k$ contains four covariates based on the requirement design choices in Section \ref{sec-requirements}: 1) requirement type, 2) an alternative aid application option, 3) required school district assistance, and 4) the ability for school staff to waive the requirement for students. Each covariate is an indicator that equals 1 if state $k$ has the design choice and equals 0 if the state does not. I also center $Z_k$ by subtracting by $\bar{Z}$, the average of the covariate across the states. $\delta$ is the vector of coefficients for the covariates. Each coefficient represents how much $\beta_k$ changes if state $k$ has that design choice, holding the other choices fixed. $\mu$ now represents the average effect for a hypothetical state where each covariate equals the sample average, which I call the “average requirement design.” $\sigma_\beta$ represents the SD of true state effects $\beta_k$ that the design choices in $Z_k$ do not explain. I report both the no covariate (Equation (\ref{eq-population})) and covariate (Equation (\ref{eq-covariate})) models, and I use Normal distributions for both, which is standard for using Bayesian hierarchical models.
+
+### B. Bayesian Methods: Priors for Estimation {.unnumbered}
+
+I use Bayesian methods by incorporating priors to Rubin’s hierarchical no covariate and covariate models, which assign the parameters in Equation (\ref{eq-covariate}), $\mu$, $\delta$, and $\sigma_\beta$, to initial probability distributions that represent my parameter assumptions. Adding these priors help “regularize” the hierarchical model to prevent overfitting to the noise from the state estimates $\hat{\beta}_k$.
+
+I use the following priors:
+
+$$
+\begin{aligned}
+\text{FAFSA completion:}&\quad \mu \sim N(0, 1), \quad \delta \sim N\left(0, 0.05^2\right), \quad \sigma_\beta \sim \text{Half-Normal}(0, 0.5) \\
+\text{College-going rates:}&\quad \mu \sim N\left(0, 0.5^2\right), \quad \delta \sim N\left(0, 0.025^2\right), \quad \sigma_\beta \sim \text{Half-Normal}(0, 0.25)
+\end{aligned}
+$$ {#eq-priors}
+
+The priors for $\mu$ and $\sigma_\beta$ are “weakly informative,” meaning they are wide and do not strictly limit the parameters’ values; instead, they make it unlikely that extreme values occur by fitting the parameters to Normal and Half-Normal distributions. $\sigma_\beta$’s prior is a Half-Normal distribution, which is the normal distribution with only values $\geq$ 0 because the SD ($\sigma_\beta$) can never be negative. Each covariate’s coefficient in $\delta$ gets a ridge prior, which is tight and shrinks the coefficient to 0 unless the data shows strong differences in effect based on the covariate. I only interpret $\delta$ based on the relative magnitude and sign, not based on the exact value. All three priors are halved for the college-going rate state estimates because the size of the effect is less than FAFSA completion.
+
+### C. Pooling Estimates {.unnumbered}
+
+Finally, pooling all states’ individual state estimates together not only outputs $\mu$ but also outputs each state’s partially pooled effect. This adjusted pooled effect, $\mathbb{E}[\beta_k \mid \hat{\beta}_k, \mu, \sigma_\beta]$, is a weighted average of the average overall effect $\mu$ and each state’s own estimated effect $\hat{\beta}_k$ by a “pooling factor” $\omega_k$:
+
+$$
+\mathbb{E}\left[\beta_k \mid \hat{\beta}_k, \mu, \sigma_\beta\right] = \omega_k \left(\mu + (Z_k - \bar{Z})'\delta\right) + (1 - \omega_k)\hat{\beta}_k, \qquad \omega_k = \frac{\widehat{se}_k^{\,2}}{\sigma_\beta^2 + \widehat{se}_k^{\,2}}
+$$ {#eq-shrinkage}
+
+$\omega_k$ is the weight for each state $k$ based on the true state variation $\sigma_\beta^2$ and estimation uncertainty $\widehat{se}_k^{\,2}$ and lies between 0 and 1. It represents how much of the state’s variation was from noise and not true variation in treatment effects. States with more noisy estimates have a larger $\omega_k$ closer to 1, so its adjusted pooled effect $\mathbb{E}[\beta_k \mid \hat{\beta}_k, \mu, \sigma_\beta]$ is pulled to $\mu$. On the other hand, states with truer estimates have a smaller $\omega_k$ closer to 0, so its $\mathbb{E}[\beta_k \mid \hat{\beta}_k, \mu, \sigma_\beta]$ remains close to its $\hat{\beta}_k$.
+
+## Positive Average Effect on FAFSA Completion and College-Going Rates {#sec-average}
+
+With the Bayesian hierarchical model, I find that the average effect, or $\mu$, of the FAFSA completion requirement on both FAFSA completion and college-going rates is positive but should be interpreted with caution. Table \ref{tbl:pooling-parameters} shows $\mu$ and $\sigma_\beta$ from the no covariate and covariate models for both outcomes. In the covariate model, for states with average requirement design, the FAFSA completion requirement increases FAFSA completion by \stat{mu-fafsa-cov-pp} percentage points for high-dose schools compared to low-dose schools. Similarly, for states with average requirement design, the requirement increases college-going rates by \stat{mu-college-cov-pp} percentage points, which is smaller and reflects the trend between FAFSA completion and college-going effects in the individual state estimates. The true difference in effects across states in the covariate model is $\sigma_\beta$ = \stat{sigma-fafsa-cov} for FAFSA completion and $\sigma_\beta$ = \stat{sigma-college-cov} for college-going. The requirement type difference only explains part of the state variation for FAFSA completion, decreasing $\sigma_\beta$ = \stat{sigma-fafsa-nocov} in the no covariate model to \stat{sigma-fafsa-cov} in the covariate model. Because the Bayesian hierarchical model takes in the biased individual state estimates from Section \ref{sec-within}, the average effects should still be interpreted with caution.
+
+\tbl[The parameters $\mu$ (the average effect) and $\sigma_\beta$ (true SD across states) come from aggregating the individual state estimates for FAFSA completion (\stat{n-states-fafsa-num} states) and college-going (\stat{n-states-college-num} states) using the Bayesian hierarchical model with priors from Equation (\ref{eq-priors}). The no covariate model uses Equations (\ref{eq-sample}) and (\ref{eq-population}), while the covariate model uses Equations (\ref{eq-sample}) and (\ref{eq-covariate}).]{pooling-parameters}{Average Effect and SD via Bayesian Hierarchical Model}
+
+I find no detectable differences in effects due to the state-level design covariates in the covariate model. Table \ref{tbl:pooling-covariates} shows the coefficient in $\delta$ for each of the four state-level covariates for both outcomes. I interpret the coefficients based on relative magnitude and size. For instance, the FAFSA requirement’s effect on FAFSA completion is smaller (for high-dose schools than low-dose schools) in states with completion requirements compared to those with graduation requirements, holding the other three covariates fixed. Though the coefficient is negative for \stat{n-negative-delta-fafsa} covariates, no intervals exclude 0. This means that none of the covariates explained any detectable difference in the requirement’s effects. The covariate estimates are also biased due to aggregating biased individual estimates. However, descriptively, FAFSA completion requirements had a smaller effect than FAFSA graduation requirements, which could signal that stricter policies may be more effective.
+
+\tbl[Each coefficient for the four state-level requirement covariates in $\delta$ comes from aggregating the individual state estimates for FAFSA completion (\stat{n-states-fafsa-num} states) and college-going (\stat{n-states-college-num} states) using the Bayesian hierarchical model with priors from Equation (\ref{eq-priors}). This includes the ridge prior on each coefficient in $\delta$ that shrinks the coefficient to 0 unless the data indicates there are strong differences, and the coefficient is no longer zero. This covariate model uses Equations (\ref{eq-sample}) and (\ref{eq-covariate}). The coefficient in $\delta$ for some state-level covariates only relies on a few states with that specific covariate, so caution should be taken when interpreting those estimates.]{pooling-covariates}{Covariate Difference via Bayesian Hierarchical Model}
+
+## Partially Pooled Adjusted State Effects {#sec-partial-pooling}
+
+The Bayesian hierarchical model also outputs a partially pooled effect that either pulls noisy original state estimates to the average state effect or keeps precise estimates as is, which trades off variance for bias. This value gives each state a “best guess” of the requirement’s effect in their state using data from the other states. Figure \ref{fig:pooling_forest}’s forest plot shows the partially pooled $\mu$ and $\sigma_\beta$ for each state and for both outcomes. Looking at FAFSA completion, Louisiana, New Hampshire, and Oklahoma have greater original estimates due to noise and are pulled down. On the other hand, Nebraska and Alabama’s individual state effects are lower due to noise and are pulled up. Effects for other states remain largely unchanged, so their standard errors are small compared to $\sigma_\beta$. For college-going, almost all state estimates contain noise and are pulled closer to the average effect. California, Indiana, and Alabama, though, mostly keep their own original estimates.
+
+\fig[The forest plot graphs the original state estimates and partially pooled effects from the covariate model on FAFSA completion for \stat{n-states-fafsa} states and college-going for \stat{n-states-college} states. The hollow circle represents the original individual state estimate from Section \ref{sec-within}, while the diamond is the state’s fitted center that the covariate model predicts for a state with those requirement design choices. The blue filled-in circle represents the partially pooled effect from Equation (\ref{eq-shrinkage}) weighted by how noisy or precise the estimate is. Noisy estimates are pulled towards the diamond, so the blue filled-in circle is closer to the diamond, while precise estimates stay close to the hollow circle. In both graphs, the bottom thick blue line plots $\mu$ (the average effect), the blue square, and $\sigma_\beta$ (true SD across states) across states.]{pooling_forest}{Forest Plot: Partially Pooled Individual State Effects}
+
+## Predicted Estimates for Recent FAFSA Requirement States {#sec-predictions}
+
+Furthermore, I use the Bayesian hierarchical estimates to predict the requirement’s effect on a new general graduation requirement state, Connecticut, and Pennsylvania. In Table \ref{tbl:pooling-predictions}, I draw the parameters $\mu$, $\sigma_\beta$, and $\delta$ from the covariate model and simulate the effect on a new state with average requirement design. I predict that the FAFSA requirement will increase the FAFSA completion rates by \stat{new-state-fafsa-pp} percentage points and college-going rates by \stat{new-state-college-pp} percentage points in high-dose schools compared to low-dose schools. Similarly, I predict the effects for Connecticut and Pennsylvania, which only recently implemented FAFSA completion requirements for the Class of 2027. Connecticut’s predicted effects are similar to the new state because both implement a graduation requirement, while Pennsylvania’s predicted effects are lower because it has a completion requirement with no diploma design. However, like all estimates in this paper, these estimates are biased due to prior biases, and the prediction should also be for new sites that are comparable to the ones used in the studies. Connecticut and Pennsylvania will inevitably differ from all of the studied states, so these estimates are not entirely accurate. Nevertheless, this exercise demonstrates how the Bayesian hierarchical model pulls state effects toward a separate average effect for graduation and completion requirement states.
+
+\tbl[I obtain the predicted effects on FAFSA completion and college-going rates using the parameters $\mu$, $\sigma_\beta$, and $\delta$ from Equations (\ref{eq-sample}) and (\ref{eq-covariate}) in the covariate model. I get the effect for a new state with average requirement design, Connecticut, and Pennsylvania. I use the respective covariate values for Connecticut and Pennsylvania based on their requirement designs.]{pooling-predictions}{Out-of-Sample Predicted Effects for New State, Connecticut, and Pennsylvania}
+
+## Heterogeneity Analyses on School Characteristics {#sec-heterogeneity}
+
+Across all states, the FAFSA completion requirement has a greater effect on FAFSA completion for low-income schools with a greater free or reduced-price lunch share and a smaller effect for larger schools, but these conclusions should be cautiously interpreted. In the Appendix tables, I find that the FAFSA requirement has a larger effect on FAFSA completion for schools with larger FRL share than the median. I also find that schools that are larger, or have greater enrollment, than the median have a smaller effect on FAFSA completion. On the other hand, for college-going rates, there are no significant effects. However, schools with greater Hispanic shares than the median almost have smaller effects. Ultimately, the heterogeneity analyses are still biased due to the biased individual and average state effects, so the school characteristics should be treated as suggestions.
+
+# Discussion: Policy Implementation Differences and Repeal Implications {#sec-discussion}
+
+This study found evidence suggesting on average, FAFSA completion requirements increase FAFSA completion and college-going rates more for high-dose schools than low-dose schools. This effect is larger for low-income schools and smaller schools above the median. Policymakers interested in increasing FAFSA completion and college enrollment for low-income students can implement FAFSA graduation requirements instead of just completion ones.
+
+## FAFSA Policy Implementation Differences {#sec-design}
+
+States could consider which implementation designs ensure effectiveness, and this paper supports statewide FAFSA graduation requirements. I find that the FAFSA graduation requirements were more effective than completion requirements for both individual state effects and the aggregate average effect, though insignificant. In general, the FAFSA requirement which “defaults” to completing the FAFSA pushes students to complete the FAFSA and qualify for financial aid. Though the requirement allows students to opt-out voluntarily, it may take more effort for students to do so. As a result, the requirement might encourage students who would not have filled out the FAFSA otherwise to complete it. In addition, if the policy is stricter and uses a diploma as leverage, students are more willing to complete it. The FAFSA completion requirement could also force students to start thinking about college, which could increase college enrollment. This may be particularly effective for targeting students who would not have originally considered attending college and may often attend low-income schools. As my results showed, the FAFSA requirement had a larger effect on student outcomes in low-income schools that were above the median. Although no other implementation design choices were associated with increased FAFSA completion or college-going rates, I suggest that states should mandate LEAs or school districts provide support to students and families filling out the FAFSA to help make the process easier. This could help alleviate any further confusion over the FAFSA application and encourage more students to complete the FAFSA, continue to apply to college, and later enroll in college.
+
+## FAFSA Policy Repeal Implications {#sec-repeal}
+
+States should also consider whether the FAFSA policy could potentially be later repealed and how to prevent such repeals. Even though Louisiana was the first state to implement a FAFSA requirement, the state repealed their requirement in 2024 starting with the Class of 2025 through a board of education majority vote. New Hampshire also repealed their statutory FAFSA completion requirement starting with the Class of 2025 after only one year of the policy. Repealing the FAFSA completion requirement can be a step back in supporting increased access to financial aid. This may hurt college aid efforts because as this paper demonstrates, FAFSA requirements increase average FAFSA completion and college-going rates more for high-dose schools than low-dose ones. States should consider what specific design choices they could make to prevent potential repeals. Possible choices could include passing the FAFSA requirement into law, requiring comprehensive data monitoring to accurately report the requirement’s effects, or partnering with more state or local education agencies in implementing the requirement.
+
+# Conclusion {#sec-conclusion}
+
+This paper analyzes the effect of a statewide FAFSA completion requirement on FAFSA completion rates in \stat{n-states-fafsa} states and college-going rates in \stat{n-states-college} states. I also produce an aggregate average effect across all states and conduct heterogeneity analyses based on school-level characteristics and state-level policy covariates. I use national and state data to build a sample for \stat{n-states-fafsa} total states. Using dosage-style differences-in-differences, I find positive effects on FAFSA completion rates for all \stat{n-states-fafsa} states and positive and undetected effects on college-going rates. In aggregate, the FAFSA completion requirement has a positive average effect on both FAFSA completion and college-going rates. However, the requirement’s effects vary in magnitude between states, which may be due to policy implementation differences, including whether the requirement is a completion or a graduation requirement.
+
+It is important for policymakers to keep these implementation designs in mind when creating the most effective statewide FAFSA completion requirements. My results support states implementing graduation requirements that withhold the diploma as opposed to just requiring FAFSA completion. States should also consider whether these policies could be repealed in the future. Future research includes analyzing the effect of the FAFSA requirement repeal in Louisiana and New Hampshire on student outcomes and comparing these \stat{n-mandate-states} impacted states to states without any FAFSA requirements.
 
 # References {.unnumbered}
 
@@ -82,9 +258,32 @@ A one-dollar increase in posted price is associated with a change of
 
 \appendix
 
-# Observations by promotion status {#sec-promotion}
+# Appendix Tables and Figures {#sec-appendix}
 
-Table \ref{tbl:results-by-promotion} counts observations with and without
-a promotion in the sample used for the main regression.
+\tbl{appendix-dose-windows}{Dose and Estimation Windows}
 
-\tbl[Counts pool all products, stores, and weeks in the regression sample. Each observation is counted once.]{results-by-promotion}{Regression Sample by Promotion Status}
+\tbl{appendix-state-laws}{State Laws}
+
+\widetbl{first-stage-specs}{FAFSA Completion on Dose $\times$ Post, by State: FRL Control and Common Window}
+
+\widetbl{reduced-form-specs}{College-Going on Dose $\times$ Post, by State: FRL Control and Common Window}
+
+\tbl{clean-dose}{Dose Moved off the COVID and 2024 Classes}
+
+\fig{event_study_fcr_clean_dose}{Event Study with the Clean Dose: FAFSA Completion Rate}
+
+\fig{event_study_enroll_clean_dose}{Event Study with the Clean Dose: College-Going Rate}
+
+\widetbl{graduate-denominator}{Graduate Denominator: FAFSA Completion per Graduate instead of per Grade 12 Student}
+
+\tbl{appendix-graduation}{Outcome as Graduation Rate}
+
+\widetbl{appendix-deneault-replication}{Replicating Deneault's Louisiana Results}
+
+\tbl{appendix-forest-fafsa}{Forest Plot Numbers: FAFSA Completion}
+
+\tbl{appendix-forest-college}{Forest Plot Numbers: College-Going}
+
+\tbl{appendix-heterogeneity-pooled-fafsa}{Pooled Heterogeneity: FAFSA Completion}
+
+\tbl{appendix-heterogeneity-pooled-college}{Pooled Heterogeneity: College-Going}

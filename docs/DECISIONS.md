@@ -2,6 +2,12 @@
 
 Record consequential choices about data, samples, variables, and methods. Newest first.
 
+## 2026-12-06: The paper is built from analysis output by run.sh
+
+- **Decision:** `paper/paper.qmd` (Quarto, PDF via TinyTeX) is rendered at the end of `run.sh`. Tables (`\tbl`) and figures (`\fig`) come from `output/paper/{tables,figures}`; every number in the prose that the analysis or a project input determines (state counts, requirement-design counts, Louisiana's estimates, pooled μ and σ_β, predictions, FSA cycles, sample-screen thresholds) is a `\stat{}` file written by `code/19_paper_stats.py`. The screen thresholds moved to `code/config.py` so the paper and step 5 share one value. Numbers cited from other sources (e.g. unclaimed Pell Grants, national completion rates) stay typed.
+- **Alternatives considered:** typing numbers into the draft (rejected: they had already drifted from the tables, e.g. Louisiana's β 0.382 vs 0.377).
+- **Affects:** `run.sh`, `code/19_paper_stats.py`, `code/config.py`, `code/05_build_analysis_panel.py` (no change in the sample), `paper/`.
+
 ## 2026-12-06: The covariate (joint requirement-trait) model is the headline pooling model
 
 - **Decision:** (user) The covariate model, not the no-covariate model, is the headline: it gives the new-state, Connecticut and Pennsylvania predictions (Paper Table 7) and the forest plot. Reverses "The no-covariate model stays the headline" (2026-12-04). In the forest plot μ is now a filled square with its own legend entry, so the diamond means only a state's fitted center.

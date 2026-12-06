@@ -64,7 +64,7 @@ I. Alternative aid applications: whether counts of the state's alternative appli
 
 ## Deliverables
 1. docs/state-metadata.md: one row per state with policy fields (A), outcome-definition fields (B), and enforcement and alternative-application fields (H, I), each with a source link.
-2. A coverage table in docs/progress.md. Rows are A–I plus the timing items; columns are the 15 states; cells say present / partial / missing, with column names and years.
+2. A coverage table, generated as output/tables/state_data_sources.csv by code/00_download_raw_data.py (decisions about coverage are in docs/DECISIONS.md). Rows are A–I plus the timing items; columns are the 15 states; cells say present / partial / missing, with column names and years.
 3. A ranked list of risks and open questions, starting with anything that would rule a state out of the first-stage or reduced-form pool.
 4. A list of candidate never-adopting comparison states, with any exclusion reason (law passed, repealed, pending) and FSA coverage, with sources, marked (this is not a high priority, ignore for now).
 5. A list of data requests to make (agency, contact, what to ask for), e.g., Maryland MLDS Center, NYSED, Nebraska CCPE/NDE.

@@ -36,3 +36,6 @@ data/derived/*
 !data/derived/README.md
 *.parquet
 *.duckdb
+
+# Publisher copies of papers: not redistributable, kept locally only
+docs/existing-literature/

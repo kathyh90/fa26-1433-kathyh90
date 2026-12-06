@@ -48,7 +48,8 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from config import DERIVED, OUTPUT, ROOT, STUDY_STATES
+from config import (DERIVED, OUTPUT, ROOT, SENIOR_SHARE_MAX, STUDENT_TEACHER_MAX, STUDENT_TEACHER_MIN,
+                    STUDY_STATES)
 
 POLICY = ROOT / "data" / "policy"
 STATES = POLICY / "state_mandates.csv"
@@ -66,7 +67,6 @@ WINDOW = (-4, 1)   # Deneault's estimation window in event time (e = -4 ... +1)
 # e = -3 ... 0 (Louisiana's FSA data start at e = -3), so the pre-period baseline and post
 # class are the same in event time everywhere. Flags with suffix _common (spec common_window).
 WINDOWS = {"": WINDOW, "_common": (-3, 0)}
-SENIOR_SHARE_MAX = 0.75   # seniors / grades 9-12 above this, in a school offering grade 9: not a graduating class
 VIRTUAL = {"yes", "full virtual", "exclusively virtual", "primarily virtual",
            "virtual with face to face options"}
 
@@ -295,8 +295,8 @@ def add_flags(df):
     has9 = df["cohort9"].notna()
     df["f_cohort9_positive"] = ~(has9 & (df["cohort9"] <= 0)).groupby(df["school_id"]).transform("any")
     r = df["student_teacher_ratio"]
-    df["f_ratio_ok"] = (~(r < 5).groupby(df["school_id"]).transform("any")) & \
-        (r.groupby(df["school_id"]).transform("min").fillna(0) <= 100)
+    df["f_ratio_ok"] = (~(r < STUDENT_TEACHER_MIN).groupby(df["school_id"]).transform("any")) & \
+        (r.groupby(df["school_id"]).transform("min").fillna(0) <= STUDENT_TEACHER_MAX)
     df["f_dose_ok"] = df["pre_fcr"].notna()
     df["f_dose_clean_ok"] = df["pre_fcr_clean"].notna()
 

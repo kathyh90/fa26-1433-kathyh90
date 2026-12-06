@@ -468,6 +468,7 @@ dependencies = [
     { name = "pyfixest" },
     { name = "pytest" },
     { name = "rapidfuzz" },
+    { name = "scipy" },
     { name = "xlrd" },
 ]
 
@@ -484,6 +485,7 @@ requires-dist = [
     { name = "pyfixest", specifier = ">=0.60.0" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "rapidfuzz", specifier = ">=3.14.6" },
+    { name = "scipy", specifier = ">=1.18.1" },
     { name = "xlrd", specifier = ">=2.0.2" },
 ]
 
