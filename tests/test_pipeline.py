@@ -1260,11 +1260,12 @@ class TestExportTables:
         t2 = tables["Paper Table 2"].set_index("State")
         assert set(t2.index[t2["FAFSA completion?"] == "✓"]) == {names[s] for s in fs} and len(t2) == len(STUDY_STATES)
         h = export_tables.paper_hyper()
-        t5 = tables["Paper Table 5"].set_index(tables["Paper Table 5"].columns[0])
+        t5 = tables["Paper Table 5"]
         mu = h.loc[("fafsa_completion", "covariate", "mu"), "mean"]
-        assert t5.loc["μ (average effect)", "FAFSA completion Policy traits"].startswith(export_tables.fmt(mu))
+        row = t5[(t5["Outcome"] == "FAFSA completion") & (t5["Model"] == "covariates")].iloc[0]
+        assert row["μ (average effect)"].startswith(export_tables.fmt(mu))
         pa = h.loc[("college_enrollment", "covariate", "predict_PA"), "mean"]
-        assert tables["Paper Table 6"].set_index("Outcome").loc["College-going", "Pennsylvania"].startswith(export_tables.fmt(pa))
+        assert tables["Paper Table 7"].set_index("Outcome").loc["College-going", "Pennsylvania"].startswith(export_tables.fmt(pa))
 
 
 # --- code/11_event_study.py: event study and pre-trend tests -------------------

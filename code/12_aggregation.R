@@ -327,8 +327,8 @@ OUTCOME_LABEL <- c(fafsa_completion = "FAFSA completion", college_enrollment = "
 STATE_NAME <- c(LA = "Louisiana", IL = "Illinois", AL = "Alabama", MD = "Maryland", TX = "Texas",
                 CO = "Colorado", CA = "California", IN = "Indiana", NH = "New Hampshire", NE = "Nebraska",
                 OK = "Oklahoma", NY = "New York", NJ = "New Jersey", CT = "Connecticut", PA = "Pennsylvania")
-TRAIT_LABEL <- c(completion_only = "Completion-only policy", alt_app = "Alternative aid application",
-                 lea_assist = "Districts must assist", staff_waiver = "Staff can waive")
+TRAIT_LABEL <- c(completion_only = "Completion-only requirement", alt_app = "Alternative aid application",
+                 lea_assist = "Required LEA assistance", staff_waiver = "Staff can waive")
 
 legend_below <- function(...) {
   # A one-row legend centered below every panel of the current figure.
@@ -353,7 +353,8 @@ lab <- function(x) {
 
 forest_plot <- function(states, hyper, stem) {
   # Covariate model (main prior): each state's estimate (open) with 95% CI, its shrunk effect (filled) with 95%
-  # interval, and its fitted center mu + (Z_k - Zbar)'delta (diamond); at the bottom, mu with its 95% interval.
+  # interval, and its fitted center mu + (Z_k - Zbar)'delta (diamond); at the bottom, mu (filled square, so the
+  # diamond means only the fitted center) with its 95% interval.
   save_plot(stem, 1800, 1050, function() {
   op <- par(mfrow = c(1, 2), mar = c(4, 8.5, 3, 1), oma = c(2.5, 0, 0, 0))
   for (o in unique(states$outcome)) {
@@ -373,10 +374,11 @@ forest_plot <- function(states, hyper, stem) {
     points(d$beta_k_mean, y - 0.15, pch = 19, col = BLUE, cex = 1.1)
     points(d$center_mean, y - 0.15, pch = 23, bg = "white", col = "grey20", cex = 1.1)
     segments(mu$q025, 1, mu$q975, 1, col = BLUE, lwd = 5)
-    points(mu$mean, 1, pch = 23, bg = "white", col = BLUE, cex = 1.6, lwd = 2)
+    points(mu$mean, 1, pch = 22, bg = BLUE, col = BLUE, cex = 1.6)
   }
-  legend_below(legend = c("State estimate (95% CI)", "Pooled state effect (95%)", "State's fitted center"),
-               pch = c(1, 19, 23), col = c(INK_2, BLUE, "grey20"), pt.bg = "white")
+  legend_below(legend = c("State estimate (95% CI)", "Pooled state effect (95%)", "State's fitted center",
+                          "Average effect, \u03bc (95%)"),
+               pch = c(1, 19, 23, 22), col = c(INK_2, BLUE, "grey20", BLUE), pt.bg = c("white", "white", "white", BLUE))
   par(op)
   })
 }

@@ -309,7 +309,7 @@ md_table(data.frame(
                        r"---($\sigma_\tau$)---", r"---($\beta$)---", "covariates"),
   check.names = FALSE)),
 "",
-r"---(The **no-covariate model** sets $\delta = 0$ and is the headline. The **covariate model** (DECISIONS 2026-12-04; Meager 2019, Sec. V.B) fits four policy traits jointly, each 0/1 from `state_mandates.csv`: the completion-only policy (CA, NY, PA: students must complete the FAFSA, but the diploma is not withheld), an aid application for students who cannot file a FAFSA, a duty for districts to assist students, and staff who can waive the requirement. $Z_k$ is centered on the pooled states' averages ($\bar Z$), so in both models $\mu$ is the average effect across the pooled states, and $\sigma_\beta$ in the covariate model is the spread the traits leave unexplained. Each slope has a ridge prior (section 5) and is read in section 14.)---",
+r"---(The **no-covariate model** sets $\delta = 0$. The **covariate model** (the headline: it gives the predictions and the forest plot, DECISIONS 2026-12-06; DECISIONS 2026-12-04; Meager 2019, Sec. V.B) fits four policy traits jointly, each 0/1 from `state_mandates.csv`: the completion-only policy (CA, NY, PA: students must complete the FAFSA, but the diploma is not withheld), an aid application for students who cannot file a FAFSA, a duty for districts to assist students, and staff who can waive the requirement. $Z_k$ is centered on the pooled states' averages ($\bar Z$), so in both models $\mu$ is the average effect across the pooled states, and $\sigma_\beta$ in the covariate model is the spread the traits leave unexplained. Each slope has a ridge prior (section 5) and is read in section 14.)---",
 "",
 "## 3. Estimation window",
 "",

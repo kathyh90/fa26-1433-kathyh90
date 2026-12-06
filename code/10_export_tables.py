@@ -24,7 +24,7 @@ Table A1: event-study pre-trend p-values by state, outcome, denominator and test
 Tables A2A, A2B: pre-trend p-values for the low- and high-trait groups of the heterogeneity
          analysis (step 15).
 Table A3: pooled mu and sigma_beta by input window, covariate model and prior set (steps 12, 18).
-Table A4: joint policy-trait pooling model at the tight, main and loose slope priors (step 12).
+Table A4: joint requirement-trait pooling model at the tight, main and loose slope priors (step 12).
 Table A5: leave-one-state-out predictions vs. each state's estimate (steps 12, 18).
 
 Coefficients show the standard error (clustered by school) below them in
@@ -35,8 +35,9 @@ Paper tables (the draft's numbering; HTML section "Paper tables"):
 Paper Table 1: requirement designs of the 15 states (data/policy/state_mandates.csv).
 Paper Table 2: which states enter the FAFSA completion and college-going analyses (steps 6, 8).
 Paper Tables 3, 4: main FAFSA completion and college-going estimates by state (steps 6, 8).
-Paper Table 5: pooled average, spread and policy-trait slopes, no-covariate and joint models (step 12).
-Paper Table 6: posterior predictive effect for a new state, Connecticut and Pennsylvania (step 12).
+Paper Table 5: pooled average and spread across states, no-covariate and joint models (step 12).
+Paper Table 6: the joint model's covariate slopes δ, by outcome (step 12).
+Paper Table 7: posterior predictive effect for a new state, Connecticut and Pennsylvania (step 12).
 Paper appendix tables (the draft appendix's list; HTML section "Paper appendix tables"): dose and
 estimation windows (step 5 policy timing), state law citations (state_mandates.csv), graduation
 outcome (step 17), Louisiana replication of Deneault (2023) (steps 6, 8), the forest plot's numbers
@@ -511,7 +512,7 @@ def waiver_table():
              coef(*fs.loc[r.state, ["beta", "se", "p"]]) if r.state in fs.index else "",
              coef(*es.loc[(r.state, 0), ["beta", "se", "p"]]) if (r.state, 0) in es.index else ""]
             for r in pol.sort_values("order").itertuples()]
-    return Table(["State", "Waiver tier", "Who can waive", "District support duty", "Policy type", "Diploma",
+    return Table(["State", "Waiver tier", "Who can waive", "District support duty", "Requirement type", "Diploma",
                        "First covered class",
                        "Headline β", "e = 0"], rows)
 
@@ -525,7 +526,7 @@ def school_year(y):
 
 def policy_design_table():
     """Paper Table 1: each state's requirement design, in adoption order: implementation year
-    (`effective_school_year`) and the joint pooling model's four policy traits exactly as step 12 codes them
+    (`effective_school_year`) and the joint pooling model's four requirement traits exactly as step 12 codes them
     (policy_traits.csv): requirement type (Completion where the diploma is not withheld: completion_only),
     alternative application (alt_app; the names are in the appendix state-laws table), districts must
     assist students (lea_assist), school or district staff can waive (staff_waiver). Maryland has no student
@@ -572,12 +573,12 @@ def paper_reduced_form_table():
     return Table(["State", "Main", "Pre-requirement enrollment", "Schools", "Classes"], rows)
 
 
-# Paper Tables 5 and 6: the pooling fits reported in the paper (step 12: common window, main priors).
+# Paper Tables 5-7: the pooling fits reported in the paper (step 12: common window, main priors).
 PAPER_POOL = {"fafsa_completion": "FAFSA completion", "college_enrollment": "College-going"}
-PAPER_MODELS = {"no_covariate": "no covariates", "covariate": "policy traits"}
+PAPER_MODELS = {"no_covariate": "no covariates", "covariate": "covariates"}
 PAPER_PARAMS = {"mu": "μ (average effect)", "sigma_beta": "σ_β (SD across states)",
-                "delta_completion_only": "δ: Completion-only policy", "delta_alt_app": "δ: Alternative application",
-                "delta_lea_assist": "δ: District must assist", "delta_staff_waiver": "δ: Staff can waive"}
+                "delta_completion_only": "δ: Completion-only requirement", "delta_alt_app": "δ: Alternative application",
+                "delta_lea_assist": "δ: Required LEA assistance", "delta_staff_waiver": "δ: Staff can waive"}
 
 
 def paper_hyper():
@@ -586,19 +587,35 @@ def paper_hyper():
     return h[(h["input_spec"] == "common_window") & (h["prior"] == "main")].set_index(["outcome", "model", "parameter"])
 
 
+PAPER_HYPER = ["mu", "sigma_beta"]   # Paper Table 5's parameters; the δ slopes go in Table 6
+
+
+def mean_interval(r):
+    """Posterior mean [95% interval] on one line."""
+    return f"{fmt(r['mean'])} [{fmt(r['q025'])}, {fmt(r['q975'])}]"
+
+
 def pooling_parameters_table():
-    """Paper Table 5: μ, σ_β and the four policy-trait slopes δ (joint model) by outcome and model;
-    posterior mean with the 95% interval below. Blank: the parameter is not in that model."""
+    """Paper Table 5: μ and σ_β, one row per outcome and model; posterior mean [95% interval]."""
     h = paper_hyper()
-    cols = [(o, m) for o in PAPER_POOL for m in PAPER_MODELS]
-    rows = [["States"] + [str(int(h.loc[(o, m, "mu"), "n_states"])) for o, m in cols]]
-    rows += [[label] + [interval(h.loc[(o, m, par)]) if (o, m, par) in h.index else "" for o, m in cols]
-             for par, label in PAPER_PARAMS.items()]
-    return Table([""] + [f"{PAPER_POOL[o]}\n{PAPER_MODELS[m].capitalize()}" for o, m in cols], rows)
+    rows = [[name, label, str(int(h.loc[(o, m, "mu"), "n_states"]))]
+            + [mean_interval(h.loc[(o, m, par)]) for par in PAPER_HYPER]
+            for o, name in PAPER_POOL.items() for m, label in PAPER_MODELS.items()]
+    return Table(["Outcome", "Model", "States"] + [PAPER_PARAMS[p] for p in PAPER_HYPER], rows)
+
+
+def pooling_covariates_table():
+    """Paper Table 6: the joint model's four covariate slopes δ, one row per covariate and one column per
+    outcome; posterior mean [95% interval]."""
+    h = paper_hyper()
+    rows = [[PAPER_PARAMS[par].removeprefix("δ: ")] + [mean_interval(h.loc[(o, "covariate", par)]) for o in PAPER_POOL]
+            for par in PAPER_PARAMS if par not in PAPER_HYPER]
+    return Table(["Covariate"] + [f"{name}\n({int(h.loc[(o, 'covariate', 'mu'), 'n_states'])} states)"
+                                  for o, name in PAPER_POOL.items()], rows)
 
 
 def pooling_predictions_table():
-    """Paper Table 6: posterior predictive effect (joint policy-trait model) for a new state with the
+    """Paper Table 7: posterior predictive effect (joint requirement-trait model) for a new state with the
     pooled states' average traits, and for Connecticut and Pennsylvania at their own traits."""
     h = paper_hyper()
     preds = {"new_state": "New state\n(average traits)", "predict_CT": "Connecticut", "predict_PA": "Pennsylvania"}
@@ -609,16 +626,19 @@ def pooling_predictions_table():
 # ---- Paper appendix tables -----------------------------------------------------------------
 def dose_windows_table():
     """Appendix: each estimated state's timing (state-level rows of policy_timing.parquet): first covered
-    class, dose classes, reference class, and the classes of the main (Deneault) and common windows."""
+    class, dose classes, reference class, the main (Deneault) window's classes for each outcome (the
+    college-going window is shorter where the outcome data are; blank: no college-going estimate), and
+    the common window's classes (the same for both outcomes)."""
     timing = pd.read_parquet(OUTPUT.parent / "data" / "derived" / "policy_timing.parquet").query("school_id.isna()") \
         .set_index("state")
     fs = pd.read_csv(TABLES / "first_stage_by_state.csv").set_index(["state", "spec"])["classes"]
+    rf = pd.read_csv(TABLES / "reduced_form_by_state.csv").set_index(["state", "spec"])["classes"]
     rows = [[STATE_NAMES[s], int(r.first_covered_class), f"{int(r.dose_class_1)}, {int(r.dose_class_2)}",
-             int(r.reference_class), fs[(s, "main")], fs[(s, "common_window")]]
+             int(r.reference_class), fs[(s, "main")], rf.get((s, "main"), ""), fs[(s, "common_window")]]
             for s, r in timing.iterrows() if (s, "main") in fs.index]
     rows.sort(key=lambda r: STUDY_STATES.index(next(k for k, v in STATE_NAMES.items() if v == r[0])))
-    return Table(["State", "First covered class", "Dose classes", "Reference class", "Main window",
-                  "Common window"], rows)
+    return Table(["State", "First covered class", "Dose classes", "Reference class",
+                  "Main window:\nFAFSA completion", "Main window:\ncollege-going", "Common window"], rows)
 
 
 def state_laws_table():
@@ -723,15 +743,15 @@ POOL_FITS = {
     ("common_window", "no_covariate", "main"): "Common window, no covariates, main priors (headline)",
     ("common_window", "no_covariate", "flat_uniform"): "Common window, no covariates, flat μ, uniform σ",
     ("common_window", "no_covariate", "half_cauchy_05"): "Common window, no covariates, half-Cauchy σ",
-    ("common_window", "covariate", "main"): "Common window, policy traits, main priors",
-    ("common_window", "covariate", "flat_uniform"): "Common window, policy traits, flat μ, uniform σ",
-    ("common_window", "covariate", "half_cauchy_05"): "Common window, policy traits, half-Cauchy σ",
+    ("common_window", "covariate", "main"): "Common window, requirement traits, main priors",
+    ("common_window", "covariate", "flat_uniform"): "Common window, requirement traits, flat μ, uniform σ",
+    ("common_window", "covariate", "half_cauchy_05"): "Common window, requirement traits, half-Cauchy σ",
     ("main", "no_covariate", "main"): "Deneault window, no covariates, main priors",
-    ("main", "covariate", "main"): "Deneault window, policy traits, main priors",
+    ("main", "covariate", "main"): "Deneault window, requirement traits, main priors",
 }
 # Table A4 rows: joint covariate model parameter -> label (pooling_covariates_joint.csv).
-JOINT_PARAMS = {"mu": "μ (average fitted effect)", "completion_only": "Completion-only policy",
-                "alt_app": "Alternative application", "lea_assist": "District must assist",
+JOINT_PARAMS = {"mu": "μ (average fitted effect)", "completion_only": "Completion-only requirement",
+                "alt_app": "Alternative application", "lea_assist": "Required LEA assistance",
                 "staff_waiver": "Staff can waive", "sigma_beta": "σ_β (spread across states)"}
 SLOPE_PRIORS = ["tight", "main", "loose"]
 
@@ -778,7 +798,7 @@ def pooling_sensitivity_table():
 
 
 def slope_prior_table():
-    """Table A4: the joint policy-trait model (step 12) at the tight, main and loose ridge priors on
+    """Table A4: the joint requirement-trait model (step 12) at the tight, main and loose ridge priors on
     the slopes, by outcome; posterior mean with 95% interval."""
     j = pd.read_csv(TABLES / "pooling_covariates_joint.csv").set_index(["outcome", "slope_prior", "parameter"]).sort_index()
     outcomes = [o for o in POOLED if o in set(j.index.get_level_values(0))]
@@ -819,7 +839,7 @@ def main():
                else "Every first-stage state has a post-mandate outcome; ")
     parts = [
         "<h1>Paper tables</h1>",
-        "<p class='note'>The draft's Tables 1-6, from the same results as the tables below; notes are in the "
+        "<p class='note'>The draft's Tables 1-7, from the same results as the tables below; notes are in the "
         "paper source.</p>",
         "<h2>Paper Table 1. Statewide FAFSA completion requirement designs</h2>",
         show("policy-design", policy_design_table()),
@@ -829,9 +849,11 @@ def main():
         show("fafsa-completion-by-state", paper_first_stage_table()),
         "<h2>Paper Table 4. Effect on the college-going rate, by state</h2>",
         show("college-going-by-state", paper_reduced_form_table()),
-        "<h2>Paper Table 5. Pooled average effect, spread across states and policy-trait slopes</h2>",
+        "<h2>Paper Table 5. Pooled average effect and spread across states</h2>",
         show("pooling-parameters", pooling_parameters_table()),
-        "<h2>Paper Table 6. Out-of-sample predicted effects</h2>",
+        "<h2>Paper Table 6. Covariate differences (δ), joint covariate model</h2>",
+        show("pooling-covariates", pooling_covariates_table()),
+        "<h2>Paper Table 7. Out-of-sample predicted effects</h2>",
         show("pooling-predictions", pooling_predictions_table()),
         "<h1>Paper appendix tables</h1>",
         "<h2>Paper Appendix: Dose and estimation windows</h2>", show("appendix-dose-windows", dose_windows_table()),
@@ -957,7 +979,7 @@ def main():
         "rollout). Pre-trend p: Table 5's test on the pre classes other than the dose and reference classes "
         "(blank: none to test). * p&lt;0.10, ** p&lt;0.05, *** p&lt;0.01.</p>",
         "<h2>Table 9. Mandate design and waiver strictness, by state</h2>", show("mandate-waivers", waiver_table()),
-        "<p class='note'>Notes: Policy fields from data/policy/state_mandates.csv (statute or regulation in its "
+        "<p class='note'>Notes: Requirement fields from data/policy/state_mandates.csv (statute or regulation in its "
         "citation column). Waiver tier: who besides the student's family (parent, guardian, or an adult or "
         "emancipated student) can waive the requirement where the diploma is at stake, from strictest to loosest: no one; a superintendent (Alabama: the district "
         "superintendent; Louisiana: the state superintendent on an LEA's petition); or school or district staff (counselor, "
@@ -999,13 +1021,13 @@ def main():
         "output/pooling_summary.html): posterior mean of the pooled average effect μ and of the spread of true "
         "state effects σ_β, 95% interval below. Common window: Tables 2, 3 and 6's common-window estimates "
         "(e = −3 to 0 in every state); Deneault window: their main estimates (e = −4 to +1 where available). "
-        "Policy traits: completion-only policy, alternative application, district must assist and staff can waive "
+        "Requirement traits: completion-only requirement, alternative application, required LEA assistance and staff can waive "
         "(Table A4), centered, with the main ridge prior on the slopes; for graduation, the completion-only "
         "indicator alone. Main priors: μ ~ N(0, s²), σ_β ~ Half-Normal(0, 0.5s); flat μ with σ_β ~ Uniform(0, 1) "
         "(BDA3 default); half-Cauchy: σ_β ~ half-Cauchy(0, 0.05), which favors similar states. s = 1 for FAFSA "
         "completion and 0.5 for college enrollment and graduation.</p>",
-        "<h2>Table A4. Pooling with policy traits: sensitivity to the slope prior</h2>", show("pooling-slope-priors", slope_prior_table()),
-        "<p class='note'>Notes: The policy-trait model of Table A3 (common window, main priors on μ and σ_β) with "
+        "<h2>Table A4. Pooling with requirement traits: sensitivity to the slope prior</h2>", show("pooling-slope-priors", slope_prior_table()),
+        "<p class='note'>Notes: The requirement-trait model of Table A3 (common window, main priors on μ and σ_β) with "
         "each slope given a ridge prior N(0, SD²) of the SD shown: tight, main, or loose. A slope is the difference "
         "in the state effect where the trait = 1, holding the other traits fixed: a cross-state association across "
         "9-11 states, not a causal effect (output/tables/pooling_covariates_joint.csv). A slope that moves with "

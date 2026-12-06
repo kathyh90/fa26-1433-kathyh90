@@ -2,6 +2,17 @@
 
 Record consequential choices about data, samples, variables, and methods. Newest first.
 
+## 2026-12-06: The covariate (joint requirement-trait) model is the headline pooling model
+
+- **Decision:** (user) The covariate model, not the no-covariate model, is the headline: it gives the new-state, Connecticut and Pennsylvania predictions (Paper Table 7) and the forest plot. Reverses "The no-covariate model stays the headline" (2026-12-04). In the forest plot μ is now a filled square with its own legend entry, so the diamond means only a state's fitted center.
+- **Alternatives considered:** drawing the forest plot from the no-covariate model (rejected: the covariate model is the headline).
+- **Affects:** `code/12_aggregation.R` (`forest_plot`), `code/14_pooling_report.R` (headline sentence), `pooling_forest.pdf/.png`, `pooling_summary.md/.html`. No estimates change.
+
+## 2026-12-06: "Requirement" replaces "policy" in table and figure labels; Paper Table 5 split
+
+- **Decision:** (user) Table and figure labels say "requirement" instead of "policy": the covariate `completion_only` is "Completion-only requirement" (was "Completion-only policy", 2026-12-04), `lea_assist` is "Required LEA assistance" (was "District(s) must assist", matching Paper Table 1), "requirement traits" (Tables A3, A4), "Requirement type" (Table 9). Variable names, file names and paths are unchanged; the plain-language `pooling_summary` report is not relabeled. (user) Paper Table 5 shows μ and σ_β, one row per outcome and model; the joint model's slopes δ move to a new Paper Table 6 (`pooling-covariates`), one row per covariate; the predictions become Paper Table 7. Its model columns are labeled "No covariates" / "Covariates" (was "Policy traits").
+- **Affects:** `code/10_export_tables.py`, `code/12_aggregation.R` (`TRAIT_LABEL`), `results_tables.html`, `output/paper/tables/*.tex`, `pooling_covariates_joint` and forest figures, codebook, `tests/test_pipeline.py` (Table 5/7 lookups). No estimates change.
+
 ## 2026-12-05: Main specification drops the FRL control (Deneault's controls)
 
 - **Decision:** (user) `main`, `clean_dose` and `common_window` (and so the event studies, pooling, heterogeneity, graduation and the Louisiana replication) use Deneault's controls without ACT: race shares, enrollment and its square. The FRL share moves to a robustness spec `frl` (was: `no_frl` was the robustness spec). The Louisiana replication drops its "No FRL control" step (now 4 steps). The FRL share is still the poverty heterogeneity trait (pre-mandate school mean) and a summary statistic.
